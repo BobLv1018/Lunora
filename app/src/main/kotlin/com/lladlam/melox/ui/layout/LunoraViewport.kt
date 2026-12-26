@@ -51,6 +51,7 @@ internal data class LunoraViewport(
     // even if the user imported a phone configuration with split mode enabled.
     val singlePageTablet = !automotive && paneGap == null &&
         (tabletDevice || minOf(width, height) >= 600f)
+    val tabletRail = singlePageTablet && !constrainedByFold && width >= 600f && height >= 360f
     val splitAllowed = !singlePageTablet && (paneGap != null ||
         (!constrainedByFold && ((width >= 680 && height >= 360 && width > height && width < 2 * height) ||
             (width >= 800 && height >= 600))))

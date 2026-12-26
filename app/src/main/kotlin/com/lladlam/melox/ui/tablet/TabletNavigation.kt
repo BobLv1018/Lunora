@@ -15,6 +15,7 @@ import com.lladlam.melox.ui.settings.MeloXSplitChromePosition
 internal fun LunoraViewport?.navigationForWindow(
     override: MeloXSplitChromePosition?,
 ): MeloXSplitChromePosition {
+    if (this?.tabletRail == true) return MeloXSplitChromePosition.Left
     if (override != null) return override
     if (this == null || !splitAllowed || height < 480f)
         return MeloXSplitChromePosition.BottomLeft

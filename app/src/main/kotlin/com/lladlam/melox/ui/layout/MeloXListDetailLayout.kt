@@ -327,7 +327,7 @@ internal fun MeloXListDetailLayout(
             (if (nav.right == right && nav.isSideRail) 80.dp else 0.dp) +
                 (if (hasMiniPlayer && mini.right == right && mini.isSideRail) 80.dp else 0.dp)
         }
-        val leftSide = sideClearance(false)
+        val leftSide = if (viewport?.tabletRail == true) 88.dp else sideClearance(false)
         val rightSide = sideClearance(true)
         val detailContentSize = with(density) {
             IntSize(

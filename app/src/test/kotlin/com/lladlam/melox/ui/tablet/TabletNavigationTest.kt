@@ -22,24 +22,24 @@ class TabletNavigationTest {
             tabletTabs(all, Search, order, 0, false, emptySet()))
     }
 
-    @Test fun continuousTabletsDoNotReserveARailAndHingesStillSupportIt() {
+    @Test fun singlePageTabletRailIsIndependentOfSplitPreferences() {
         fun window(width: Int, height: Int, gap: PaneGap? = null) =
             LunoraViewport(IntSize(2 * width, 2 * height), 2f, false, gap)
         assertEquals(BottomLeft, window(390, 820).navigationForWindow(null))
         assertEquals(BottomLeft, window(815, 390).navigationForWindow(null))
-        assertEquals(BottomLeft, window(720, 600).navigationForWindow(null))
-        assertEquals(BottomLeft, window(720, 1160).navigationForWindow(null))
-        assertEquals(BottomLeft, window(800, 1160).navigationForWindow(null))
+        assertEquals(Left, window(720, 600).navigationForWindow(null))
+        assertEquals(Left, window(720, 1160).navigationForWindow(null))
+        assertEquals(Left, window(800, 1160).navigationForWindow(null))
         assertEquals(Left, window(840, 520).navigationForWindow(null))
-        assertEquals(BottomLeft, window(1260, 600).navigationForWindow(null))
+        assertEquals(Left, window(1260, 600).navigationForWindow(null))
         for (viewport in listOf(window(1280, 800), window(800, 1280),
             window(840, 520).copy(tabletDevice = true, multiWindow = true))) {
             assertTrue(viewport.singlePageTablet)
             assertFalse(viewport.splitAllowed)
         }
         assertTrue(window(1280, 800).copy(automotive = true).splitAllowed)
-        assertEquals(TopRight, window(1280, 800).navigationForWindow(TopRight))
-        assertEquals(BottomLeft, window(1280, 800).navigationForWindow(BottomLeft))
+        assertEquals(Left, window(1280, 800).navigationForWindow(TopRight))
+        assertEquals(Left, window(1280, 800).navigationForWindow(BottomLeft))
         assertEquals(Right, window(830, 600, PaneGap(670, 720)).navigationForWindow(null))
         assertEquals(Left, window(830, 600, PaneGap(910, 940)).navigationForWindow(null))
         assertEquals(BottomLeft, window(720, 700, PaneGap(700, 750)).navigationForWindow(null))

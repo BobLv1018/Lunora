@@ -364,6 +364,7 @@ fun MeloXApp(
     //   「页面已分栏、底栏仍按整屏宽铺开」的一帧 —— 用户报的「竖转横底栏长变短」。
     //   推导见 `meloXUsesListDetail(Configuration)` 的 kdoc。
     val viewport = LocalLunoraViewport.current
+    val tabletRail = viewport?.tabletRail == true
     val listDetailMode = MeloXSettingsRuntime.splitScreenEnabled &&
         (viewport?.splitAllowed ?: meloXUsesListDetail(LocalConfiguration.current))
     var selectedSource by remember {
@@ -735,7 +736,7 @@ fun MeloXApp(
     val showMiniPlayer = (selectedTab != AppTab.Swipe || heartTab) && playbackState.hasMedia
     // Shared bounds can draw above the drawer even after the parent layer fades out.
     val drawerCoversChrome by remember(drawerReveal) { derivedStateOf { drawerReveal.value >= .999f } }
-    val dockPlayer = docked && !listDetailMode && showMiniPlayer
+    val dockPlayer = docked && !listDetailMode && !tabletRail && showMiniPlayer
     if (!showMiniPlayer || drawerCoversChrome) SideEffect { miniPlayerHitRect.value = null }
     // ⚠⚠⚠ 2026-10-06：`expansionProgress`（内容层进度）的**动画目标值**镜像 ——
     //   「本次推进的**目标方向**是打开吗」。**必须在 `animateTo / seekTo` 之前同步写**。
@@ -1341,7 +1342,7 @@ fun MeloXApp(
       CompositionLocalProvider(
           LocalHeartTab provides heartTab,
           LocalServiceTabs provides visibleRootTabs,
-          LocalNavigationHasSearch provides navigationHasSearch(docked, listDetailMode, visibleRootTabs,
+          LocalNavigationHasSearch provides navigationHasSearch(docked, listDetailMode || tabletRail, visibleRootTabs,
               MeloXSettingsRuntime.activeDockTabs, MeloXSettingsRuntime.activeDockCount),
           com.lladlam.melox.ui.discovery.LocalHomeChannelRequest provides homeChannelRequest,
           LocalServiceSelector provides selectService,
@@ -1955,7 +1956,8 @@ fun MeloXApp(
                         translationY = 24.dp.toPx() * maxOf(reveal, search)
                     },
             ) {
-                val chromeSplit = MeloXSettingsRuntime.splitScreenEnabled &&
+                // Independent chrome positioning does not require two content panes.
+                val chromeSplit = tabletRail || MeloXSettingsRuntime.splitScreenEnabled &&
                     (viewport?.splitAllowed ?: meloXUsesListDetail(constraints, true, LocalDensity.current.density))
                 // ⚠ 闸门也必须用**同一个** `chromeSplit`（不是 `listDetailMode`）：否则转屏那
                 //   几帧里底栏会被整体卸载再重挂，等于凭空闪一下。
@@ -1965,7 +1967,7 @@ fun MeloXApp(
                         name == "com.lladlam.melox.ui.collection.MeloXCollectionDetailActivity" ||
                             name == "com.lladlam.melox.ui.song.MeloXSongWikiActivity"
                     }
-                if (!drawerCoversChrome && (detailPaneState.pages.isEmpty() || chromeSplit || pageKeepsChrome)) CompositionLocalProvider(
+                if (!drawerCoversChrome && (detailPaneState.pages.isEmpty() || listDetailMode || (!tabletRail && pageKeepsChrome))) CompositionLocalProvider(
                 // ⚠ 底栏玻璃**恒**采样 bottomChromeBackdrop（底栏 / 迷你栏 / 搜索键 / 水珠统一）。
                 //   它的录制节点在**外层 recede Box** 上（`graphicsLayer` 之外，唯一一处平行层）：
                 //   **恒定挂载 + 每帧跟着转场进度重录**
@@ -2034,7 +2036,7 @@ fun MeloXApp(
                     onSelect = selectRootTab,
                     hasMedia = showMiniPlayer,
                     minimized = selectedTab != AppTab.Swipe && tabBarMinimized,
-                    visibleRootTabs = if (docked && chromeSplit)
+                    visibleRootTabs = if (tabletRail || (docked && chromeSplit))
                         com.lladlam.melox.ui.tablet.rememberTabletTabs(visibleRootTabs, selectedTab)
                     else visibleRootTabs,
                     split = chromeSplit,
@@ -2074,7 +2076,7 @@ fun MeloXApp(
                                 state = playbackState,
                                 onExpand = openPlayerFromMiniPlayer,
                                 compactProgress = compactProgress,
-                                vertical = chromeSplit && MeloXSettingsRuntime.splitMiniPlayerPosition.isSideRail,
+                                vertical = chromeSplit && !tabletRail && MeloXSettingsRuntime.splitMiniPlayerPosition.isSideRail,
                                  dynamicGlassEnabled = true,
                                  sharedTransitionScope = sharedScope,
                                  animatedVisibilityScope = this,
@@ -2727,7 +2729,10 @@ internal fun MeloXBottomChrome(
     val tabsBackdrop = rememberLayerBackdrop()
     val dockScope = rememberCoroutineScope()
     val splitNav = com.lladlam.melox.ui.tablet.splitNavigation()
-    val coupled = meloXChromeScrollCoupled(split, splitNav, MeloXSettingsRuntime.splitMiniPlayerPosition)
+    val singleRail = LocalLunoraViewport.current?.tabletRail == true
+    val miniPosition = if (singleRail) com.lladlam.melox.ui.settings.MeloXSplitChromePosition.BottomRight
+        else MeloXSettingsRuntime.splitMiniPlayerPosition
+    val coupled = !singleRail && meloXChromeScrollCoupled(split, splitNav, miniPosition)
     val inlineMini = !split || (coupled && !splitNav.isSideRail)
     val rawProgress by animateFloatAsState(
         targetValue = if (minimized && coupled) 1f else 0f,
@@ -2829,8 +2834,9 @@ internal fun MeloXBottomChrome(
         hasMedia = hasMedia && !inlineMini,
         coupledProgress = if (coupled) progress else 0f,
         navigationPosition = splitNav,
-        miniPlayerPosition = MeloXSettingsRuntime.splitMiniPlayerPosition,
-        modifier = modifier.then(if (split) Modifier.stableNavigationBarsPadding() else Modifier),
+        miniPlayerPosition = miniPosition,
+        modifier = modifier.then(if (split) Modifier.stableNavigationBarsPadding() else Modifier)
+            .padding(bottom = if (singleRail && android.os.Build.VERSION.SDK_INT <= 28) 26.dp else 0.dp),
         miniPlayer = {
             Box(
                 Modifier
@@ -2842,7 +2848,7 @@ internal fun MeloXBottomChrome(
   //   差 4dp，读起来就是「迷你栏比底栏长一截 / 两边不等距」（用户 2026-10-20 报障）。
                     //   ⇒ 统一取 8dp（= `gap`），两侧外间距完全相等。
                     .padding(
-                        horizontal = if (MeloXSettingsRuntime.splitMiniPlayerPosition.isSideRail) 4.dp else 8.dp,
+                        horizontal = if (miniPosition.isSideRail) 4.dp else 8.dp,
                         // 与左侧底栏同口径：双栏时下沿只留 2dp（贴底），单栏仍是 8dp。
                         vertical = if (split) 2.dp else 8.dp,
                     ),
