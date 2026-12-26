@@ -2,7 +2,7 @@
 
 Lunora 包含 Android 音乐播放器和 [Windows 桌面版](windows/README.md)。两端分别构建，各自保留本地曲库。
 
-## Windows 桌面版 0.1.0
+## Windows 桌面版 0.2.0
 
 在 Windows x64 上安装 .NET 10 SDK 或兼容的更新版 SDK。Windows 项目单独还原 WinUI、Windows App SDK 和 SQLite，无需安装 Android 工具链。在仓库根目录运行以下命令。
 
@@ -12,7 +12,7 @@ dotnet test windows/Lunora.Tests -c Release
 dotnet run --project windows/Lunora.Windows -c Release
 ```
 
-首次启动选择音乐文件夹或拖入本地文件。查看[使用方法、环境、验证和打包说明](windows/README.md)。
+在「发现音乐」切换网易云音乐和 QQ 音乐，搜索歌曲、浏览排行榜并添加本机星标。「账号与服务」提供官方网页登录和个人 Jellyfin 服务器连接。官方网页使用 Microsoft Edge WebView2 运行时。本地文件和个人服务器音乐使用原生播放栏。查看[使用方法、环境、验证和打包说明](windows/README.md)。
 
 ## 开发接续 · 0.10.30
 

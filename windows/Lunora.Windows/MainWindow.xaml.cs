@@ -17,16 +17,18 @@ public sealed partial class MainWindow : Window
     private readonly LibraryStore store;
     private readonly PlaybackService player;
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    private readonly Stack<string> history = [];
+    private sealed record Location(string Page, string Query, CatalogItem? List, MusicSite Site);
+    private readonly Stack<Location> history = new();
     private Dictionary<string, Track> tracks = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? import;
     private bool ready, closed, picking;
     private string section = "Home";
     private string query = "";
-    private Track? CurrentTrack => player.Queue.Current is string path ? tracks.GetValueOrDefault(path) : null;
+    private Track? Lookup(string path) => tracks.GetValueOrDefault(path) ?? remote.GetValueOrDefault(path);
+    private Track? CurrentTrack => player.Queue.Current is string path ? Lookup(path) : null;
     private static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
-    public MainWindow(LibraryStore library)
+    public MainWindow(LibraryStore library, string dataDirectory)
     {
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
@@ -45,17 +47,30 @@ public sealed partial class MainWindow : Window
         }
 
         store = library;
-        player = new PlaybackService(DispatcherQueue, path => tracks.GetValueOrDefault(path));
+        profileDir = dataDirectory;
+        vault = new AccountVault(profileDir);
+        SetSite(store.SelectedSite);
+        player = new PlaybackService(DispatcherQueue, Lookup, () => jellyfin);
         var state = store.LoadSession();
         player.Restore(state);
         ThemeChoice.SelectedIndex = state.Theme switch { "Light" => 1, "Dark" => 2, _ => 0 };
-        RecentTracks.ItemTemplate = Songs.ItemTemplate;
         Dock.Connect(player);
         Dock.ActionRequested += TransportAction;
-        Home.ActionRequested += HomeAction;
+        Home.Navigate += target => Navigate(target);
+        Home.Open += OpenCatalogItem;
+        Home.Visit += item => OpenOfficial(item.Site, item.OfficialPage);
+        Home.RefreshRequested += () => Navigate(section, false, true);
+        Home.Pin += (song, add) =>
+        {
+            if (Write(() => store.Bookmark(song, add))) Home.SetBookmarks(store.Bookmarks());
+        };
         player.Changed += UpdateCurrent;
         player.Played += RecordPlay;
-        player.Failed += () => Notify("无法播放这首歌曲。请检查文件是否仍可访问，以及系统是否支持该格式。", InfoBarSeverity.Error);
+        player.Started += CloseSite;
+        Web.CloseRequested += CloseSite;
+        player.Failed += () => Notify(CurrentTrack?.Remote == true
+            ? "无法播放服务器歌曲。请检查网络、账号权限和媒体格式，或刷新音乐库。"
+            : "无法播放这首歌曲。请检查文件是否仍可访问，以及系统是否支持该格式。", InfoBarSeverity.Error);
         clock.Tick += (_, _) => { Dock.Tick(); UpdateLine(); };
         Closed += OnClosed;
         Root.Loaded += OnReady;
@@ -75,6 +90,7 @@ public sealed partial class MainWindow : Window
         Navigate("Home", false);
         UpdateCurrent();
         clock.Start();
+        await RestoreAccount();
     }
 
     private async Task ReloadTracks()
@@ -88,34 +104,38 @@ public sealed partial class MainWindow : Window
         closed = true;
         clock.Stop();
         import?.Cancel();
+        Home.Hide();
+        Web.ClosePage();
+        serverOps?.Cancel();
         try
         {
             var queue = player.Queue;
             if (ready)
-                store.SaveSession(new(queue.Items.ToArray(), queue.Current, player.PositionMs,
+                store.SaveSession(new(queue.Items.Where(tracks.ContainsKey).ToArray(),
+                    CurrentTrack?.Remote == true ? null : queue.Current, CurrentTrack?.Remote == true ? 0 : player.PositionMs,
                     Root.RequestedTheme.ToString(), player.Volume, queue.Repeat));
         }
         catch (Microsoft.Data.Sqlite.SqliteException) { /* Never discard the previous transaction. */ }
-        finally { player.Dispose(); }
+        finally { player.Dispose(); jellyfin?.Dispose(); }
     }
 
     private void TogglePane(TitleBar sender, object args) => Navigation.IsPaneOpen = !Navigation.IsPaneOpen;
     private void LayoutSearch(object sender, SizeChangedEventArgs args)
     {
-        bool narrow = args.NewSize.Width < 880;
+        bool narrow = args.NewSize.Width < 1030;
         if (narrow == (SearchRow.Content != null)) return;
         bool focused = Search.FocusState != FocusState.Unfocused;
         if (narrow)
         {
             CaptionBar.Content = null;
-            Search.Width = double.NaN;
-            SearchRow.Content = Search;
+            SearchGroup.Width = double.NaN;
+            SearchRow.Content = SearchGroup;
         }
         else
         {
             SearchRow.Content = null;
-            Search.Width = 340;
-            CaptionBar.Content = Search;
+            SearchGroup.Width = 352;
+            CaptionBar.Content = SearchGroup;
         }
         SearchRow.Visibility = Show(narrow);
         if (focused) Search.Focus(FocusState.Programmatic);
@@ -130,7 +150,11 @@ public sealed partial class MainWindow : Window
 
     private void Back()
     {
-        if (history.TryPop(out var previous)) Navigate(previous, false);
+        if (!history.TryPop(out var previous)) return;
+        query = previous.Query;
+        currentPlaylist = previous.List;
+        SetSite(previous.Site);
+        Navigate(previous.Page, false);
     }
 
     private void NavigateItem(NavigationView sender, NavigationViewItemInvokedEventArgs args)
@@ -138,60 +162,172 @@ public sealed partial class MainWindow : Window
         if (args.InvokedItemContainer?.Tag is string target) Navigate(target);
     }
 
-    private void Navigate(string target, bool remember = true)
+    private bool changingScope;
+    private MusicSite site, officialSite;
+    private Uri? officialUrl;
+    private CatalogItem? currentPlaylist;
+    private Task catalogLoad = Task.CompletedTask;
+
+    private void Navigate(string target, bool remember = true, bool refresh = false)
     {
-        if (!ready) return;
-        if (target != section && remember && section != "Search") history.Push(section);
+        if (!ready || closed) return;
+        if (target == "Server" && jellyfin == null) target = "Accounts";
+        if (target != section && remember && section != "Official")
+            history.Push(new(section, query, currentPlaylist, site));
         section = target;
-        if (section != "Search")
-        {
-            query = "";
-            Search.Text = "";
-        }
+        if (section is not ("Search" or "OnlineSearch" or "ServerSearch")) query = "";
+        if (Search.Text != query) Search.Text = query;
         var item = section switch
         {
             "Library" => LibraryItem, "Favorites" => FavoritesItem, "History" => HistoryItem,
             "Queue" => QueueItem, "Now" => NowItem, "Home" => HomeItem, "Settings" => SettingsItem,
-            _ => null
+            "Charts" => ChartsItem, "Playlists" or "Playlist" => ListsItem, "Accounts" => AccountItem,
+            "Bookmarks" => SavedItem, "Server" or "ServerSearch" => ServerItem, _ => null
         };
         Navigation.SelectedItem = item;
         CaptionBar.IsBackButtonEnabled = history.Count > 0;
-        Heading.Text = item?.Content?.ToString() ?? "搜索结果";
-        HomeScroll.Visibility = Show(section == "Home");
+        Heading.Text = section switch
+        {
+            "Playlist" => "歌单详情", "Playlists" => "网易云精选歌单",
+            "Official" => officialSite.Name(),
+            "Search" or "OnlineSearch" or "ServerSearch" => "搜索结果",
+            _ => item?.Content?.ToString() ?? "发现音乐"
+        };
+        changingScope = true;
+        Scope.SelectedIndex = section switch
+        {
+            "Library" or "History" or "Favorites" or "Search" => 2,
+            "Server" or "ServerSearch" => 3, "Official" => (int)officialSite, _ => (int)site
+        };
+        Scope.Visibility = Show(section is not ("Home" or "Charts" or "OnlineSearch"));
+        Search.PlaceholderText = Scope.Visibility == Visibility.Collapsed ? $"搜索{site.Name()}的歌曲或艺术家" : "搜索音乐";
+        changingScope = false;
+        bool discovery = section is "Home" or "Charts" or "Playlists" or "Playlist" or "OnlineSearch" or "Bookmarks";
+        Home.Visibility = Show(discovery);
+        DiscoveryTools.Visibility = Show(discovery && section != "Bookmarks" || section == "Server");
+        ServerFilter.Visibility = Show(section == "Server");
+        SiteChoice.Visibility = Show(section is "Home" or "Charts" or "OnlineSearch");
+        Accounts.Visibility = Show(section == "Accounts");
+        Web.Visibility = Show(section == "Official");
+        ShowTransport();
         Now.Visibility = Show(section == "Now");
         Settings.Visibility = Show(section == "Settings");
-        Collection.Visibility = Show(section is "Library" or "Favorites" or "History" or "Queue" or "Search");
+        Collection.Visibility = Show(section is "Library" or "Favorites" or "History" or "Queue" or "Search" or "Server" or "ServerSearch");
         AddButton.Visibility = Show(section == "Library");
-        Sort.Visibility = Show(section is "Library" or "Favorites" or "Search");
+        Sort.Visibility = Show(section is "Library" or "Favorites" or "Search" or "ServerSearch" ||
+            section == "Server" && ServerFilter.SelectedIndex != 2);
         ClearQueue.Visibility = Show(section == "Queue");
         Notice.IsOpen = false;
+        if (discovery)
+            catalogLoad = Home.Present(section, site, query, currentPlaylist, store.Bookmarks(), refresh);
+        else Home.Hide();
+        // NetEase routes are in the fragment. Uri.Equals ignores fragments.
+        if (section == "Official" && officialUrl != null && Web.Address?.AbsoluteUri != officialUrl.AbsoluteUri)
+        {
+            player.PauseForWebsite();
+            browserLoad = Web.OpenAsync(officialSite, officialUrl, profileDir);
+        }
         Refresh();
         if (section == "Now") UpdateLine(true);
     }
 
-    private void HomeAction(string action)
+    private void OpenCatalogItem(CatalogItem item)
     {
-        switch (action)
+        if (item.IsPlaylist) { currentPlaylist = item; Navigate("Playlist"); }
+        else OpenOfficial(item.Site, item.OfficialPage);
+    }
+
+    private void OpenOfficial(MusicSite service, Uri uri)
+    {
+        officialSite = service;
+        officialUrl = uri;
+        Navigate("Official");
+    }
+
+    private Task browserLoad = Task.CompletedTask;
+
+    private void ShowTransport()
+    {
+        Dock.Visibility = Show(officialUrl == null);
+        WebBar.Visibility = Show(officialUrl != null && section != "Official");
+        WebLabel.Text = officialSite.Name() + "  ·  官方网页";
+    }
+
+    private void ReturnToSite(object sender, RoutedEventArgs e) => Navigate("Official");
+
+    private void CloseSite(object sender, RoutedEventArgs e) => CloseSite();
+
+    private void CloseSite()
+    {
+        if (officialUrl == null) return;
+        Web.ClosePage();
+        officialUrl = null;
+        if (section == "Official")
         {
-            case "Folder": Pick(true); break;
-            case "Files": Pick(false); break;
-            case "Play": PlayTracks(tracks.Values, Latest ?? tracks.Values.FirstOrDefault()); break;
-            default: Navigate(action); break;
+            if (history.Count == 0) Navigate("Home", false);
+            else Back();
         }
+        ShowTransport();
+    }
+
+    private void SetSite(MusicSite service)
+    {
+        changingScope = true;
+        site = service;
+        SiteChoice.SelectedIndex = (int)service;
+        changingScope = false;
+    }
+
+    private void SwitchSite(object sender, SelectionChangedEventArgs e)
+    {
+        if (changingScope || !ready || SiteChoice.SelectedIndex < 0) return;
+        SetSite((MusicSite)SiteChoice.SelectedIndex);
+        Write(() => store.SelectedSite = site);
+        Navigate(section, false);
+    }
+
+    private void ScopeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (changingScope || !ready || Scope.SelectedIndex < 0) return;
+        string previousText = Search.Text;
+        if (Scope.SelectedIndex < 2)
+        {
+            SetSite((MusicSite)Scope.SelectedIndex);
+            Navigate("Home");
+        }
+        else Navigate(Scope.SelectedIndex == 2 ? "Library" : "Server");
+        Search.Text = previousText;
+        Search.Focus(FocusState.Programmatic);
+    }
+
+    private void ReloadClick(object sender, RoutedEventArgs e)
+    {
+        if (section == "Server") ReloadServer();
+        else Navigate(section, false, true);
     }
 
     private void SearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs e)
     {
         if (!ready || e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-        query = sender.Text.Trim();
-        if (query.Length > 0) Navigate("Search");
-        else if (section == "Search") Back();
+        if (sender.Text.Trim().Length == 0)
+        {
+            if (section is "Search" or "OnlineSearch" or "ServerSearch") Back();
+        }
+        else if (Scope.SelectedIndex > 1) SubmitSearch(sender.Text);
     }
 
-    private void SearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs e)
+    private void SearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs e) =>
+        SubmitSearch(e.QueryText);
+
+    private void SubmitSearch(string text)
     {
-        query = e.QueryText.Trim();
-        if (query.Length > 0) Navigate("Search");
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (text.Length > 120) { Notify("请输入 120 个字符以内的关键词。"); return; }
+        string target = Scope.SelectedIndex switch { 2 => "Search", 3 => "ServerSearch", _ => "OnlineSearch" };
+        if (target == "ServerSearch" && jellyfin == null) { Navigate("Accounts"); return; }
+        if (target == "OnlineSearch") SetSite((MusicSite)Scope.SelectedIndex);
+        query = text.Trim();
+        Navigate(target);
     }
 
     private void FindInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)

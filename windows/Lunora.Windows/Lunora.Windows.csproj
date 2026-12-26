@@ -12,7 +12,7 @@
     <ApplicationIcon>Assets/Lunora.ico</ApplicationIcon>
     <RootNamespace>Lunora.Desktop</RootNamespace>
     <AssemblyName>Lunora</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <DefineConstants Condition="'$(LunoraSmoke)' == 'true'">$(DefineConstants);LUNORA_SMOKE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
@@ -20,7 +20,7 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
     <ProjectReference Include="../Lunora.Core/Lunora.Core.csproj" />
-    <Content Update="Assets/*.svg;Assets/Lunora.ico" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="Assets/*.svg;Assets/*.png;Assets/Lunora.ico" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Unpackaged WinUI generates these after the SDK gathers the normal content items. -->

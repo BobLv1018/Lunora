@@ -10,6 +10,23 @@ public sealed class LibraryTests : IDisposable
     private static readonly Track TestTrack = new("a.flac", "A", "B", "", 3000);
 
     [Fact]
+    public void BookmarksAreSeparateByProviderAndSurviveRestartWithoutChangingLocalTracks()
+    {
+        var store = Open();
+        var song = new CatalogItem(MusicSite.QQ, "123", "It's a test", "A", "B", "", 45000);
+        var other = song with { Site = MusicSite.NetEase };
+        store.SelectedSite = MusicSite.QQ;
+        store.Bookmark(song, true);
+        store.Bookmark(other, true);
+        store.Bookmark(song, true);
+        Assert.Equal(MusicSite.QQ, Open().SelectedSite);
+        Assert.Equal([song, other], Open().Bookmarks());
+        store.Bookmark(song, false);
+        Assert.Equal(other, Assert.Single(Open().Bookmarks()));
+        Assert.Empty(store.LoadTracks());
+    }
+
+    [Fact]
     public void ReimportPreservesUserChangesAndHandlesQuotes()
     {
         var store = Open();

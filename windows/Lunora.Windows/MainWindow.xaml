@@ -37,17 +37,38 @@
                 <ImageIconSource ImageSource="ms-appx:///Assets/Lunora.svg"/>
             </TitleBar.IconSource>
             <TitleBar.Content>
-                <AutoSuggestBox x:Name="Search" Width="340" PlaceholderText="搜索歌曲、艺术家或专辑" QueryIcon="Find"
-                                AutomationProperties.Name="搜索音乐库" TextChanged="SearchChanged" QuerySubmitted="SearchSubmitted"/>
+                <Grid x:Name="SearchGroup" Width="352" ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                    <ComboBox x:Name="Scope" SelectedIndex="0" Width="122" AutomationProperties.Name="搜索范围" SelectionChanged="ScopeChanged">
+                        <x:String>网易云音乐</x:String><x:String>QQ 音乐</x:String><x:String>本地音乐</x:String><x:String>Jellyfin</x:String>
+                    </ComboBox>
+                    <AutoSuggestBox Grid.Column="1" x:Name="Search" PlaceholderText="搜索歌曲、艺术家或专辑" QueryIcon="Find"
+                                    AutomationProperties.Name="搜索音乐" TextChanged="SearchChanged" QuerySubmitted="SearchSubmitted"/>
+                </Grid>
             </TitleBar.Content>
+            <TitleBar.RightHeader>
+                <Button Style="{StaticResource SubtleButtonStyle}" Padding="4" Click="AccountsClick" ToolTipService.ToolTip="账号与服务"
+                        AutomationProperties.Name="账号与服务">
+                    <PersonPicture x:Name="HeaderAvatar" Width="28" Height="28"/>
+                </Button>
+            </TitleBar.RightHeader>
         </TitleBar>
         <ContentControl Grid.Row="1" x:Name="SearchRow" HorizontalContentAlignment="Stretch" Visibility="Collapsed" Margin="16,0,16,8"/>
         <NavigationView Grid.Row="2" x:Name="Navigation" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
-                        IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="214" ExpandedModeThresholdWidth="1000"
+                        IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="200" ExpandedModeThresholdWidth="1000"
                         CompactModeThresholdWidth="640" ItemInvoked="NavigateItem" IsSettingsVisible="False">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="HomeItem" Content="首页" Icon="Home" Tag="Home"/>
-                <NavigationViewItem x:Name="LibraryItem" Content="音乐库" Tag="Library">
+                <NavigationViewItem x:Name="HomeItem" Content="发现音乐" Icon="Home" Tag="Home"/>
+                <NavigationViewItem x:Name="ChartsItem" Content="排行榜" Tag="Charts">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D9;"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="ListsItem" Content="精选歌单" Tag="Playlists">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8A9;"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="SavedItem" Content="在线收藏" Tag="Bookmarks">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE734;"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItemHeader Content="我的音乐"/>
+                <NavigationViewItem x:Name="LibraryItem" Content="本地音乐" Tag="Library">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE8D6;"/></NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem x:Name="FavoritesItem" Content="我喜欢的" Tag="Favorites">
@@ -55,6 +76,9 @@
                 </NavigationViewItem>
                 <NavigationViewItem x:Name="HistoryItem" Content="最近播放" Tag="History">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE81C;"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="ServerItem" Content="Jellyfin" Tag="Server">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE753;"/></NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItemSeparator/>
                 <NavigationViewItem x:Name="NowItem" Content="正在播放" Tag="Now">
@@ -65,12 +89,24 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="AccountItem" Content="账号与服务" Tag="Accounts" Icon="Contact"/>
                 <NavigationViewItem x:Name="SettingsItem" Content="设置" Icon="Setting" Tag="Settings"/>
             </NavigationView.FooterMenuItems>
             <Grid x:Name="Body" Padding="32,20,32,0" RowDefinitions="Auto,Auto,Auto,*" MaxWidth="1320">
                 <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,18" ColumnSpacing="10">
-                    <TextBlock x:Name="Heading" Text="首页" Style="{StaticResource TitleTextBlockStyle}"
+                    <TextBlock x:Name="Heading" Text="发现音乐" Style="{StaticResource TitleTextBlockStyle}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
+                    <StackPanel x:Name="DiscoveryTools" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                        <ComboBox x:Name="ServerFilter" Visibility="Collapsed" SelectedIndex="0" SelectionChanged="ChangeServerFilter" Width="132" AutomationProperties.Name="Jellyfin 音乐筛选">
+                            <x:String>全部歌曲</x:String><x:String>我喜欢的</x:String><x:String>最近播放</x:String>
+                        </ComboBox>
+                        <ComboBox x:Name="SiteChoice" Width="130" SelectedIndex="0" SelectionChanged="SwitchSite" AutomationProperties.Name="音乐服务">
+                            <x:String>网易云音乐</x:String><x:String>QQ 音乐</x:String>
+                        </ComboBox>
+                        <Button x:Name="Reload" Click="ReloadClick" Style="{StaticResource TransportButton}" ToolTipService.ToolTip="刷新" AutomationProperties.Name="刷新">
+                            <FontIcon Glyph="&#xE72C;" FontSize="16"/>
+                        </Button>
+                    </StackPanel>
                     <Button x:Name="AddButton" Grid.Column="1" AutomationProperties.Name="添加音乐" Visibility="Collapsed">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE710;" FontSize="15"/>
@@ -92,17 +128,59 @@
                     </Grid>
                     <ProgressBar IsIndeterminate="True"/>
                 </StackPanel>
-                <ScrollViewer Grid.Row="3" x:Name="HomeScroll" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto">
-                    <StackPanel Spacing="10" Padding="0,0,0,20">
-                        <local:HomeView x:Name="Home"/>
-                        <Grid x:Name="HistoryHeader" ColumnDefinitions="*,Auto" Visibility="Collapsed">
-                            <TextBlock x:Name="HomeListTitle" Text="最近播放" Style="{StaticResource SectionTitle}"/>
-                            <HyperlinkButton Grid.Column="1" Content="查看全部" Click="ViewAll"/>
+                <local:HomeView x:Name="Home" Grid.Row="3"/>
+                <ScrollViewer x:Name="Accounts" Grid.Row="3" Visibility="Collapsed">
+                    <StackPanel Spacing="8" Padding="0,0,0,28">
+                        <Grid CornerRadius="10" ColumnDefinitions="Auto,*" ColumnSpacing="18" RequestedTheme="Dark">
+                            <Grid.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#233A68"/><GradientStop Offset=".6" Color="#473A86"/><GradientStop Offset="1" Color="#823C79"/>
+                                </LinearGradientBrush>
+                            </Grid.Background>
+                            <Image Source="ms-appx:///Assets/Moon.png" Grid.ColumnSpan="2" Stretch="UniformToFill" Height="120" Opacity=".3"/>
+                            <PersonPicture Margin="24,0,0,0" x:Name="AccountAvatar" Width="64" Height="64" RequestedTheme="Dark" Foreground="White" Background="#40FFFFFF"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
+                                <TextBlock x:Name="AccountName" Text="我的音乐账号" Style="{StaticResource SubtitleTextBlockStyle}"
+                                           Foreground="White" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="AccountHint" Text="登录音乐平台，或连接个人媒体服务器。" Foreground="#E6FFFFFF"
+                                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
                         </Grid>
-                        <ListView x:Name="RecentTracks" SelectionMode="None" IsItemClickEnabled="True" ItemClick="PlayRow"
-                                  ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"/>
+                        <TextBlock Text="音乐平台" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,14,0,2"/>
+                        <toolkit:SettingsCard Header="网易云音乐" Description="在官方页面登录，访问我的音乐和歌单">
+                            <toolkit:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D6;" Foreground="#DE3553"/></toolkit:SettingsCard.HeaderIcon>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Content="登录 / 我的音乐" Tag="NetEase" Click="SignInOfficial"/>
+                                <Button Style="{StaticResource TransportButton}" Tag="NetEase" Click="ClearOfficial"
+                                        ToolTipService.ToolTip="清除此平台的登录数据" AutomationProperties.Name="清除网易云音乐的登录数据">
+                                    <FontIcon Glyph="&#xE74D;" FontSize="16"/>
+                                </Button>
+                            </StackPanel>
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard Header="QQ 音乐" Description="在官方页面登录，访问我的音乐和歌单">
+                            <toolkit:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEC4F;" Foreground="#00835C"/></toolkit:SettingsCard.HeaderIcon>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Content="登录 / 我的音乐" Tag="QQ" Click="SignInOfficial"/>
+                                <Button Style="{StaticResource TransportButton}" Tag="QQ" Click="ClearOfficial"
+                                        ToolTipService.ToolTip="清除此平台的登录数据" AutomationProperties.Name="清除QQ 音乐的登录数据">
+                                    <FontIcon Glyph="&#xE74D;" FontSize="16"/>
+                                </Button>
+                            </StackPanel>
+                        </toolkit:SettingsCard>
+                        <TextBlock Text="各平台的网页登录状态独立保存在此设备。星标收藏仅保存在 Lunora。"
+                                   Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                        <TextBlock Text="个人音乐库" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,14,0,2"/>
+                        <toolkit:SettingsCard Header="Jellyfin" x:Name="ServerCard" Description="连接自己的服务器，使用本机播放栏收听">
+                            <toolkit:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE753;" Foreground="#9371E5"/></toolkit:SettingsCard.HeaderIcon>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="ConnectButton" Content="连接服务器" Click="ConnectClick"/>
+                                <Button x:Name="Disconnect" Content="退出登录" Click="DisconnectClick" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </toolkit:SettingsCard>
+                        <ProgressBar x:Name="ServerLoading" IsIndeterminate="True" Visibility="Collapsed"/>
                     </StackPanel>
                 </ScrollViewer>
+                <local:ServiceBrowser Grid.Row="3" x:Name="Web" Visibility="Collapsed"/>
                 <Grid Grid.Row="3" x:Name="Collection" Visibility="Collapsed" RowDefinitions="Auto,*">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,12" ColumnSpacing="12">
                         <Button x:Name="PlayAllButton" Click="PlayAll" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="播放全部">
@@ -151,18 +229,30 @@
                         <Button x:Name="EmptyAction" HorizontalAlignment="Center" Click="EmptyClick" Margin="0,4,0,24"/>
                     </StackPanel>
                 </Grid>
-                <Grid x:Name="Now" Grid.Row="3" ColumnDefinitions="*,1.15*" ColumnSpacing="30" Visibility="Collapsed" Padding="0,0,0,24">
-                    <Grid x:Name="AlbumPanel" RowDefinitions="*,Auto,Auto" MaxWidth="410" MaxHeight="520" VerticalAlignment="Center">
-                        <Grid CornerRadius="10" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                            <Image Source="ms-appx:///Assets/Record.svg" Stretch="Uniform" Margin="18"/>
-                            <Image x:Name="Artwork" Stretch="UniformToFill" MinHeight="210"/>
-                        </Grid>
-                        <TextBlock x:Name="NowTitle" Grid.Row="1" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" Margin="0,18,0,4"/>
+                <Grid x:Name="Now" Grid.Row="3" ColumnDefinitions="*,1.1*" Visibility="Collapsed" Margin="0,0,0,20"
+                      RequestedTheme="Dark" CornerRadius="12" Background="#101633">
+                    <Image Grid.ColumnSpan="2" Source="ms-appx:///Assets/Moon.png" Stretch="UniformToFill" Opacity=".25"/>
+                    <Border Grid.ColumnSpan="2">
+                        <Border.Background>
+                            <LinearGradientBrush EndPoint="1,.25">
+                                <GradientStop Color="#22140D32"/><GradientStop Offset="1" Color="#CC0A1125"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Grid x:Name="AlbumPanel" RowDefinitions="*,Auto,Auto" MaxWidth="380" MaxHeight="484" Margin="32,26,22,26" VerticalAlignment="Center">
+                        <Viewbox Stretch="Uniform">
+                            <Grid Width="340" Height="340" CornerRadius="10">
+                                <Image Source="ms-appx:///Assets/Moon.png" Stretch="UniformToFill"/>
+                                <Image x:Name="Artwork" Stretch="UniformToFill"/>
+                                <Border BorderThickness="1" BorderBrush="#35FFFFFF" CornerRadius="10"/>
+                            </Grid>
+                        </Viewbox>
+                        <TextBlock x:Name="NowTitle" Foreground="White" Grid.Row="1" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" Margin="0,18,0,4"/>
                         <TextBlock x:Name="NowDetails" Grid.Row="2" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
                     </Grid>
-                    <Grid Grid.Column="1" x:Name="LyricsPanel" RowDefinitions="Auto,*">
+                    <Grid Grid.Column="1" x:Name="LyricsPanel" RowDefinitions="Auto,*" Margin="20,28,26,28">
                         <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-                            <TextBlock Text="歌词" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
+                            <TextBlock Text="歌词" Foreground="White" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
                             <ToggleButton x:Name="Follow" Grid.Column="1" IsChecked="True" Content="跟随播放" Click="ToggleFollow"/>
                         </Grid>
                         <ListView x:Name="Lines" Grid.Row="1" IsItemClickEnabled="True" SelectionMode="Single" ItemClick="LyricClick"
@@ -190,6 +280,9 @@
                                 <x:String>跟随系统</x:String><x:String>浅色</x:String><x:String>深色</x:String>
                             </ComboBox>
                         </toolkit:SettingsCard>
+                        <toolkit:SettingsCard Header="账号与服务" Description="网易云音乐、QQ 音乐和 Jellyfin" IsClickEnabled="True" Click="AccountsClick">
+                            <toolkit:SettingsCard.HeaderIcon><SymbolIcon Symbol="Contact"/></toolkit:SettingsCard.HeaderIcon>
+                        </toolkit:SettingsCard>
                         <TextBlock Text="本地音乐" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,18,0,4"/>
                         <toolkit:SettingsCard Header="添加音乐" Description="仅建立本机索引，保留源文件">
                             <toolkit:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8F4;"/></toolkit:SettingsCard.HeaderIcon>
@@ -199,7 +292,7 @@
                             <toolkit:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D2;"/></toolkit:SettingsCard.HeaderIcon>
                         </toolkit:SettingsCard>
                         <TextBlock Text="关于" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,18,0,4"/>
-                        <toolkit:SettingsCard Header="Lunora" Description="Windows 桌面版 0.1.0  ·  基于 MeloX  ·  GNU GPLv3">
+                        <toolkit:SettingsCard Header="Lunora" Description="Windows 桌面版 0.2.0  ·  基于 MeloX  ·  GNU GPLv3">
                             <toolkit:SettingsCard.HeaderIcon><ImageIcon Source="ms-appx:///Assets/Lunora.svg"/></toolkit:SettingsCard.HeaderIcon>
                             <Button Content="查看许可" Click="ShowLicense"/>
                         </toolkit:SettingsCard>
@@ -208,5 +301,13 @@
             </Grid>
         </NavigationView>
         <local:PlayerBar x:Name="Dock" Grid.Row="3"/>
+        <Grid x:Name="WebBar" Grid.Row="3" Visibility="Collapsed" ColumnDefinitions="Auto,*,Auto,Auto"
+              ColumnSpacing="14" Padding="22,12" BorderThickness="0,1,0,0"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource LayerFillColorDefaultBrush}">
+            <FontIcon Glyph="&#xE774;" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+            <TextBlock Grid.Column="1" x:Name="WebLabel" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <Button Grid.Column="2" Click="ReturnToSite" Content="返回网页" Style="{StaticResource AccentButtonStyle}"/>
+            <Button Grid.Column="3" Click="CloseSite" Content="关闭网页"/>
+        </Grid>
     </Grid>
 </Window>

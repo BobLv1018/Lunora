@@ -21,6 +21,8 @@ public sealed class LibraryStore
                 path TEXT PRIMARY KEY COLLATE NOCASE, title TEXT NOT NULL, artist TEXT NOT NULL,
                 album TEXT NOT NULL, duration INTEGER NOT NULL, favorite INTEGER DEFAULT 0, lastPlayed INTEGER DEFAULT 0);
             CREATE TABLE IF NOT EXISTS queue(id INTEGER PRIMARY KEY, path TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS bookmarks(key TEXT PRIMARY KEY, item TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS preferences(name TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS session(
                 id INTEGER PRIMARY KEY, current TEXT, position INTEGER, theme TEXT, volume REAL, repeat INTEGER);
             """;
@@ -32,6 +34,49 @@ public sealed class LibraryStore
         var db = new SqliteConnection(connectionString);
         db.Open();
         return db;
+    }
+
+    public MusicSite SelectedSite
+    {
+        get
+        {
+            using var db = Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT value FROM preferences WHERE name='site'";
+            return cmd.ExecuteScalar() as string == "QQ" ? MusicSite.QQ : MusicSite.NetEase;
+        }
+        set
+        {
+            using var db = Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "INSERT OR REPLACE INTO preferences(name,value) VALUES('site',$value)";
+            cmd.Parameters.AddWithValue("$value", value.ToString());
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public IReadOnlyList<CatalogItem> Bookmarks()
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT item FROM bookmarks ORDER BY rowid DESC";
+        using var rows = cmd.ExecuteReader();
+        var items = new List<CatalogItem>();
+        while (rows.Read())
+            if (System.Text.Json.JsonSerializer.Deserialize<CatalogItem>(rows.GetString(0)) is { } item)
+                items.Add(item);
+        return items;
+    }
+
+    public void Bookmark(CatalogItem item, bool add)
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = add ? "INSERT OR REPLACE INTO bookmarks(key,item) VALUES($key,$item)" :
+            "DELETE FROM bookmarks WHERE key=$key";
+        cmd.Parameters.AddWithValue("$key", item.Key);
+        if (add) cmd.Parameters.AddWithValue("$item", System.Text.Json.JsonSerializer.Serialize(item));
+        cmd.ExecuteNonQuery();
     }
 
     public IReadOnlyList<Track> LoadTracks()

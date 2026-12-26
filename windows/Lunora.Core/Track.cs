@@ -3,6 +3,7 @@ namespace Lunora.Core;
 public sealed record Track(string Path, string Title, string Artist, string Album, long DurationMs,
     bool Favorite = false, long LastPlayed = 0)
 {
+    public bool Remote => Path.StartsWith(JellyfinClient.Prefix, StringComparison.Ordinal);
     public string Duration => DurationMs > 0 ? FormatTime(DurationMs) : "–:––";
     public string Details => string.IsNullOrWhiteSpace(Album) ? Artist : $"{Artist} · {Album}";
     public string Heart => Favorite ? "\uEB52" : "\uEB51";

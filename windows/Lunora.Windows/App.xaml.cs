@@ -19,7 +19,7 @@ public partial class App : Application
             "Lunora", "Windows");
         try
         {
-            window = new MainWindow(new LibraryStore(Path.Combine(directory, "library.db")));
+            window = new MainWindow(new LibraryStore(Path.Combine(directory, "library.db")), directory);
         }
         catch (Exception error) when (error is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
         {

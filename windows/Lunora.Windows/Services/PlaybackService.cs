@@ -8,10 +8,12 @@ using Windows.Storage;
 namespace Lunora.Desktop.Services;
 
 // All views and the Windows media controls share this transport and queue.
-internal sealed class PlaybackService(DispatcherQueue dispatcher, Func<string, Track?> lookup) : IDisposable
+internal sealed class PlaybackService(DispatcherQueue dispatcher, Func<string, Track?> lookup, Func<JellyfinClient?> server) : IDisposable
 {
     private readonly MediaPlayer player = new() { AutoPlay = false };
     private MediaSource? source;
+    private CancellationTokenSource? remoteRequest;
+    private Windows.Storage.Streams.IRandomAccessStream? stream;
     private Action? detach;
     private int request;
     private long resumeMs;
@@ -20,6 +22,7 @@ internal sealed class PlaybackService(DispatcherQueue dispatcher, Func<string, T
 
     public PlaybackQueue Queue { get; } = new();
     public event Action? Changed;
+    public event Action? Started;
     public event Action<string>? Played;
     public event Action? Failed;
     public bool Playing => player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
@@ -53,6 +56,12 @@ internal sealed class PlaybackService(DispatcherQueue dispatcher, Func<string, T
         else Load(resumeMs);
     }
 
+    public void PauseForWebsite()
+    {
+        if (loading) Stop();
+        else player.Pause();
+    }
+
     public void Move(bool forward)
     {
         if (Queue.Move(forward)) Load();
@@ -67,6 +76,11 @@ internal sealed class PlaybackService(DispatcherQueue dispatcher, Func<string, T
         player.Source = null;
         source?.Dispose();
         source = null;
+        remoteRequest?.Cancel();
+        remoteRequest?.Dispose();
+        remoteRequest = null;
+        stream?.Dispose();
+        stream = null;
         resumeMs = 0;
         opened = loading = false;
     }
@@ -81,9 +95,21 @@ internal sealed class PlaybackService(DispatcherQueue dispatcher, Func<string, T
         loading = true;
         try
         {
-            var file = await StorageFile.GetFileFromPathAsync(path);
-            if (version != request) return;
-            source = MediaSource.CreateFromStorageFile(file);
+            if (lookup(path)?.Remote == true)
+            {
+                var client = server() ?? throw new InvalidOperationException();
+                remoteRequest = new CancellationTokenSource();
+                var audio = await client.AudioAsync(path, remoteRequest.Token);
+                if (version != request) { audio.Data.Dispose(); return; }
+                stream = audio.Data.AsRandomAccessStream();
+                source = MediaSource.CreateFromStream(stream, audio.ContentType);
+            }
+            else
+            {
+                var file = await StorageFile.GetFileFromPathAsync(path);
+                if (version != request) return;
+                source = MediaSource.CreateFromStorageFile(file);
+            }
             var item = new MediaPlaybackItem(source);
             if (lookup(path) is { } track)
             {
@@ -124,7 +150,9 @@ internal sealed class PlaybackService(DispatcherQueue dispatcher, Func<string, T
         });
         void StateChanged(MediaPlaybackSession sender, object args) => Dispatch(() =>
         {
-            if (recorded || !Playing) return;
+            if (!Playing) return;
+            Started?.Invoke();
+            if (recorded) return;
             recorded = true;
             Played?.Invoke(path);
         });

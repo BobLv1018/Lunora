@@ -31,9 +31,7 @@ public sealed partial class MainWindow
     private void PlayRow(object sender, ItemClickEventArgs e)
     {
         var track = (Track)e.ClickedItem;
-        if (ReferenceEquals(sender, RecentTracks))
-            PlayTracks((IEnumerable<Track>)RecentTracks.ItemsSource, track);
-        else PlayTracks(visible, track);
+        PlayTracks(visible, track);
     }
 
     private void PlayAll(object sender, RoutedEventArgs e) => PlayTracks(visible, visible.FirstOrDefault());
@@ -41,6 +39,7 @@ public sealed partial class MainWindow
     private void PlayTracks(IEnumerable<Track> list, Track? chosen)
     {
         if (chosen == null) return;
+        CloseSite();
         if (section == "Queue") player.Queue.Select(chosen.Path);
         else player.Queue.Replace(list.Select(t => t.Path), chosen.Path);
         player.Load();
@@ -48,8 +47,14 @@ public sealed partial class MainWindow
 
     private void RecordPlay(string path)
     {
-        if (!tracks.TryGetValue(path, out var track)) return;
         long timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (remote.TryGetValue(path, out var item))
+        {
+            remote[path] = item with { LastPlayed = timestamp };
+            if (section == "Server" && ServerFilter.SelectedIndex == 2) Refresh();
+            return;
+        }
+        if (!tracks.TryGetValue(path, out var track)) return;
         if (!Write(() => store.RecordPlay(path, timestamp))) return;
         tracks[path] = track with { LastPlayed = timestamp };
         if (section is "Home" or "History") Refresh();
@@ -73,7 +78,7 @@ public sealed partial class MainWindow
         Refresh();
         if (track == null) return;
 
-        var text = Task.Run(() => LocalMusic.LyricsAsync(track.Path));
+        var text = track.Remote ? Task.FromResult<IReadOnlyList<LyricLine>>(Array.Empty<LyricLine>()) : Task.Run(() => LocalMusic.LyricsAsync(track.Path));
         var image = ReadCoverAsync(track, 640);
         await Task.WhenAll(text, image);
         if (version != revision || closed) return;
@@ -83,7 +88,7 @@ public sealed partial class MainWindow
         Lines.ItemsSource = lyrics;
         Lines.Visibility = Show(lyrics.Count > 0);
         NoLyrics.Visibility = Show(lyrics.Count == 0);
-        LyricsHint.Text = "未找到歌词。可在歌曲旁放置同名 .lrc 文件。";
+        LyricsHint.Text = track.Remote ? "此服务器歌曲暂无本地歌词。" : "未找到歌词。可在歌曲旁放置同名 .lrc 文件。";
         Follow.Visibility = Show(lyrics.Count > 0 && lyrics[0].StartMs >= 0);
         UpdateLine(true);
     }
