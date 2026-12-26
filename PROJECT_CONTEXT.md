@@ -1,0 +1,12 @@
+# Lunora 项目地图
+
+Lunora 是基于 MeloX 演进的 Android 播放器。业务代码保留 `com.lladlam.melox` 命名空间，应用 ID 由构建参数指定。发行、归属和许可证见 README 与 LICENSE。
+
+## 构建与目录
+
+- Kotlin、Jetpack Compose、AndroidX Media3、Gradle Kotlin DSL、NDK/CMake。版本以根 build.gradle.kts、gradle/libs.versions.toml、gradle/wrapper 和 app/build.gradle.kts 为准。
+- `settings.gradle.kts` 连接 app、innertube、baselineprofile。innertube 提供独立服务客户端，baselineprofile 管理启动优化。plugin-sdk 维护协议和测试样例。rear-companion 是独立保留的旧工程，不纳入主应用构建。
+- 主代码在 `app/src/main/kotlin/com/lladlam/melox`。core 下的 provider、network 管理服务，播放状态、队列与收藏应由业务层统一维护。设备和 UI 变化不得重建播放会话。原生代码见 app/src/main/cpp，资源位于 app/src/main/res 和 assets。
+- `ui` 下的 onboarding、layout、sonify、player、settings、glass 分管引导、布局、导航、播放、设置和材质。tablet、tv、watch 各有专用 UI，复用同一业务层。电视支持方向键焦点，手表关注圆屏可用区，手机和平板保留触摸与共享元素过渡。
+- 参考 [多端布局](docs/multi-device.md)、[玻璃效果](docs/liquid-glass.md)、[收藏与天气](docs/favorites-weather.md)。改歌词时兼顾逐字、翻译、和声和时间轴。3D 卡片进入播放器仅封面参与共享过渡，返回要匹配来源。
+- 本机私有配置与服务字段分离。仅 service-fields.properties 的空值模板入库。APK 中 BuildConfig 可被读取，不可将用户令牌、私钥或后端特权凭据放入客户端。

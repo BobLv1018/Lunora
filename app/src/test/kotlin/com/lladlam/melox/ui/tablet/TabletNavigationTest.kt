@@ -1,0 +1,42 @@
+package com.lladlam.melox.ui.tablet
+
+import androidx.compose.ui.unit.IntSize
+import com.lladlam.melox.ui.AppTab.*
+import com.lladlam.melox.ui.layout.LunoraViewport
+import com.lladlam.melox.ui.layout.PaneGap
+import com.lladlam.melox.ui.settings.MeloXSplitChromePosition.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class TabletNavigationTest {
+    @Test fun dockPreferencesAndActiveDestinationSurviveChangingToRail() {
+        val all = listOf(Home, Library, History, Cloud, Podcasts, Settings)
+        val order = listOf("Library", "Search", "Home", "Mine")
+        assertEquals(listOf(Library, Home, Podcasts, Settings),
+            tabletTabs(all, Podcasts, order, 0, false, emptySet()))
+        val rail = tabletTabs(all, Home, order, 0, true, setOf("Cloud", "Podcasts"))
+        assertEquals(listOf(Library, Home, History, Settings), rail)
+        assertEquals(listOf(Library, Home, Settings),
+            tabletTabs(all - Cloud, Cloud, order, 0, false, emptySet()))
+        assertEquals(listOf(Library, Home, Settings),
+            tabletTabs(all, Search, order, 0, false, emptySet()))
+    }
+
+    @Test fun tabletUsesRailWithoutOverridingAnExplicitPreference() {
+        fun window(width: Int, height: Int, gap: PaneGap? = null) =
+            LunoraViewport(IntSize(2 * width, 2 * height), 2f, false, gap)
+        assertEquals(BottomLeft, window(390, 820).navigationForWindow(null))
+        assertEquals(BottomLeft, window(815, 390).navigationForWindow(null))
+        assertEquals(BottomLeft, window(720, 600).navigationForWindow(null))
+        assertEquals(BottomLeft, window(720, 1160).navigationForWindow(null))
+        assertEquals(Left, window(800, 1160).navigationForWindow(null))
+        assertEquals(Left, window(840, 520).navigationForWindow(null))
+        assertEquals(Left, window(1260, 600).navigationForWindow(null))
+        assertEquals(TopRight, window(1280, 800).navigationForWindow(TopRight))
+        assertEquals(BottomLeft, window(1280, 800).navigationForWindow(BottomLeft))
+        assertEquals(Right, window(830, 600, PaneGap(670, 720)).navigationForWindow(null))
+        assertEquals(Left, window(830, 600, PaneGap(910, 940)).navigationForWindow(null))
+        assertEquals(BottomLeft, window(720, 700, PaneGap(700, 750)).navigationForWindow(null))
+        assertEquals(BottomLeft, window(840, 700).copy(constrainedByFold = true).navigationForWindow(null))
+    }
+}
