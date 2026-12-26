@@ -218,7 +218,7 @@
                         <toolkit:SettingsCard Header="网易云音乐" Description="在官方页面登录，访问我的音乐和歌单">
                             <toolkit:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D6;" Foreground="#DE3553"/></toolkit:SettingsCard.HeaderIcon>
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Button Content="登录 / 我的音乐" Tag="NetEase" Click="SignInOfficial"/>
+                                <Button x:Name="CloudLogin" Content="登录 / 我的音乐" Tag="NetEase" Click="SignInOfficial"/>
                                 <Button Style="{StaticResource TransportButton}" Tag="NetEase" Click="ClearOfficial"
                                         ToolTipService.ToolTip="清除此平台的登录数据" AutomationProperties.Name="清除网易云音乐的登录数据">
                                     <FontIcon Glyph="&#xE74D;" FontSize="16"/>
@@ -228,14 +228,14 @@
                         <toolkit:SettingsCard Header="QQ 音乐" Description="在官方页面登录，访问我的音乐和歌单">
                             <toolkit:SettingsCard.HeaderIcon><FontIcon Glyph="&#xEC4F;" Foreground="#00835C"/></toolkit:SettingsCard.HeaderIcon>
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Button Content="登录 / 我的音乐" Tag="QQ" Click="SignInOfficial"/>
+                                <Button x:Name="QQLogin" Content="登录 / 我的音乐" Tag="QQ" Click="SignInOfficial"/>
                                 <Button Style="{StaticResource TransportButton}" Tag="QQ" Click="ClearOfficial"
                                         ToolTipService.ToolTip="清除此平台的登录数据" AutomationProperties.Name="清除QQ 音乐的登录数据">
                                     <FontIcon Glyph="&#xE74D;" FontSize="16"/>
                                 </Button>
                             </StackPanel>
                         </toolkit:SettingsCard>
-                        <TextBlock Text="各平台的网页登录状态独立保存在此设备。星标收藏仅保存在 Lunora。"
+                        <TextBlock Text="请在内置网页扫码并在手机上确认。识别到登录后，账号状态会自动更新。星标仅保存在本机。"
                                    Style="{StaticResource Caption}" TextWrapping="Wrap"/>
                         <TextBlock Text="个人音乐库" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,14,0,2"/>
                         <toolkit:SettingsCard Header="Jellyfin" x:Name="ServerCard" Description="连接自己的服务器，使用本机播放栏收听">
@@ -417,7 +417,7 @@
                             <toolkit:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D2;"/></toolkit:SettingsCard.HeaderIcon>
                         </toolkit:SettingsCard>
                         <TextBlock Text="关于" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,18,0,4"/>
-                        <toolkit:SettingsCard Header="Lunora" Description="Windows 桌面版 0.3.0  ·  基于 MeloX  ·  GNU GPLv3">
+                        <toolkit:SettingsCard Header="Lunora" Description="Windows 桌面版 0.3.1  ·  基于 MeloX  ·  GNU GPLv3">
                             <toolkit:SettingsCard.HeaderIcon><ImageIcon Source="ms-appx:///Assets/Lunora.svg"/></toolkit:SettingsCard.HeaderIcon>
                             <Button Content="查看许可" Click="ShowLicense"/>
                         </toolkit:SettingsCard>

@@ -1,12 +1,14 @@
 # Lunora for Windows
 
-Windows 桌面版 0.3.0 使用 C#、.NET 10 和 WinUI 3，支持网易云音乐、QQ 音乐的在线发现、个人 Jellyfin 音乐库和本机音乐。程序沿用项目的 [GNU GPLv3 许可](../LICENSE)。图标沿用 Android 端的 `brand_mark` 和 `brand_radiance`。[插图与生成提示词](ARTWORK.md)另列。
+Windows 桌面版 0.3.1 使用 C#、.NET 10 和 WinUI 3，支持网易云音乐、QQ 音乐的在线发现、个人 Jellyfin 音乐库和本机音乐。程序沿用项目的 [GNU GPLv3 许可](../LICENSE)。图标沿用 Android 端的 `brand_mark` 和 `brand_radiance`。[插图与生成提示词](ARTWORK.md)另列。
 
 ## 使用
 
 完整解压 x64 发布包，在解压目录双击 `Lunora.exe`。保留同目录的运行库、界面资源和 Assets 文件夹。此版本未签名，包含 .NET 和 Windows App SDK 运行库。打开官方网页需安装 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
 ### 发现音乐和账号
+
+在内置网页扫码并在手机上确认。应用每 1.5 秒检查一次官方页头，识别到已登录后会自动更新账号页和标题栏。连续三次看到登录入口后才标记退出。关闭网页时保留本次运行中最后识别的状态，重启后打开对应平台会重新检查。系统浏览器独立登录，应用无法同步其状态。
 
 - 首页唱片封套右下角可切换前五首热歌。宽窗口下，右侧显示网易云新歌或 QQ 飙升榜前三首，点击标题旁的箭头进入相应榜单。封面区的箭头可翻页。
 
@@ -46,7 +48,7 @@ dotnet run --project windows/Lunora.Windows -c Release
 
 ### 隔离界面检查
 
-在具备交互式桌面和 WebView2 的 Windows 环境执行。测试会联网读取两家平台的公开目录和封面，用固定关键词 Lunora 搜索。账号与曲库使用独立测试目录、模拟 Jellyfin 响应、示例元数据和零采样 WAV 容器。测试创建并清除两个空白 WebView2 配置，不打开真实登录或播放页。测试会自动关闭。检查输出中的 `PASS`、目录条数和预览图，离线时目录条数可能为零。再次运行普通 Debug 版前，先去掉测试属性重新构建。
+在具备交互式桌面和 WebView2 的 Windows 环境执行。测试会联网读取两家平台的公开目录和封面，用固定关键词 Lunora 搜索。账号与曲库使用独立测试目录、模拟 Jellyfin 响应、示例元数据和零采样 WAV 容器。测试创建并清除两个隔离的 WebView2 配置，以本机模拟页头验证登录和退出，不打开真实登录或播放页。测试会自动关闭。检查输出中的 `PASS`、目录条数和预览图，离线时目录条数可能为零。再次运行普通 Debug 版前，先去掉测试属性重新构建。
 
 ```powershell
 dotnet build windows/Lunora.Windows -c Debug -p:LunoraSmoke=true
@@ -60,7 +62,7 @@ Get-Content windows/artifacts/smoke/result.txt
 ### 本地发布
 
 ```powershell
-dotnet publish windows/Lunora.Windows -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o windows/artifacts/Lunora-0.3.0-win-x64
+dotnet publish windows/Lunora.Windows -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o windows/artifacts/Lunora-0.3.1-win-x64
 ```
 
 发布后从输出目录验证 `Lunora.exe`，并检查 `Lunora.pri`、各页面的 `.xbf`、Assets、SQLite、Windows App SDK、.NET 运行库与 `LICENSE.txt`。不要提交二进制发布包、本机数据库或界面截图。

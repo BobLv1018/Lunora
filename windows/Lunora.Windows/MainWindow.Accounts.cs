@@ -15,6 +15,16 @@ public sealed partial class MainWindow
     private Dictionary<string, Track> remote = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? serverOps;
     private bool hasSavedSession;
+    private readonly HashSet<MusicSite> online = [];
+
+    private void UpdateWebsite(MusicSite site, bool connected)
+    {
+        if (closed || !(connected ? online.Add(site) : online.Remove(site))) return;
+        var button = site == MusicSite.NetEase ? CloudLogin : QQLogin;
+        button.Content = connected ? "已登录 · 我的音乐" : "登录 / 我的音乐";
+        ShowServer();
+        if (connected) Notify($"{site.Name()}已登录，可在官方页面访问我的音乐。", InfoBarSeverity.Success);
+    }
 
     private void AccountsClick(object sender, RoutedEventArgs e) => Navigate("Accounts");
 
@@ -35,6 +45,7 @@ public sealed partial class MainWindow
         {
             if (officialSite == provider) CloseSite();
             await Web.ClearAsync(provider, profileDir);
+            UpdateWebsite(provider, false);
             Notify($"已清除{provider.Name()}在此应用中的登录数据。", InfoBarSeverity.Success);
         }
         catch (Exception) { Notify("清除失败，请关闭该平台的页面后重试。", InfoBarSeverity.Error); }
@@ -56,7 +67,12 @@ public sealed partial class MainWindow
         ServerCard.Description = session != null ? $"{session.Name}  ·  {remote.Count} 首歌曲" :
             "连接自己的服务器，使用本机播放栏收听";
         HeaderAvatar.DisplayName = AccountAvatar.DisplayName = session?.Name ?? "";
-        HeaderAccount.Text = session?.Name ?? "登录";
+        HeaderAccount.Text = session?.Name ?? (online.Count > 0 ? "已登录" : "登录");
+        if (online.Count > 0)
+        {
+            string services = string.Join("、", online.Select(s => s.Name()));
+            AccountHint.Text = session == null ? $"已登录 {services}" : $"{AccountHint.Text}  ·  {services}";
+        }
     }
 
     private async Task RestoreAccount()

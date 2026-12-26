@@ -2,6 +2,8 @@
 
 ## Windows 桌面端
 
+官方网页登录由 WebView2 自行管理。登录弹窗使用原页面的浏览器环境和 NewWindow 回调。ServiceBrowser 定时检查两个指定官方来源的页头，仅向窗口报告已登录或已退出。未识别时保留上次状态，关闭网页后停止检查。下次启动在重新打开该平台时重新检测。
+
 独立入口 [windows/Lunora.slnx](windows/Lunora.slnx) 使用 .NET 10、WinUI 3、Windows App SDK 和 SQLite。与 Android 项目共用仓库、品牌与单页播放器交互约定。Android 的 Content URI、Media3 和系统权限不能直接迁移到桌面，两个平台各自保存本地数据。Windows 工程不加入 Gradle 构建。
 
 - `Lunora.Core` 负责曲目、SQLite 索引、队列和行级歌词时间轴。按路径去重，重新导入更新标签并保留收藏及历史。
