@@ -12,7 +12,9 @@ class MeloXSplitChromeLayoutTest {
 
     @Test
     fun switchOverridesLandscapeDetection() {
-        assertTrue(meloXUsesListDetail(IntSize(800, 600)))
+        assertFalse(meloXUsesListDetail(IntSize(800, 600)))
+        assertTrue(meloXUsesListDetail(IntSize(840, 520)))
+        assertFalse(meloXUsesListDetail(IntSize(840, 520), enabled = false))
         assertFalse(meloXUsesListDetail(IntSize(800, 600), enabled = false))
         assertFalse(meloXUsesListDetail(IntSize(360, 800)))
     }

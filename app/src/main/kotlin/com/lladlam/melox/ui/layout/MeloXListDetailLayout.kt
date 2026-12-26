@@ -92,7 +92,9 @@ internal fun meloXUsesListDetail(size: IntSize, enabled: Boolean = true): Boolea
  * @see meloXUsesListDetail 的 IntSize 版本（布局真值口径，二者同义）
  */
 internal fun meloXUsesListDetail(configuration: Configuration, enabled: Boolean = true): Boolean =
-    meloXUsesListDetail(IntSize(configuration.screenWidthDp, configuration.screenHeightDp), enabled)
+    enabled && LunoraViewport(IntSize(configuration.screenWidthDp, configuration.screenHeightDp), 1f, false,
+        tabletDevice = configuration.smallestScreenWidthDp >= 600,
+        automotive = (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_CAR).splitAllowed
 
 /**
  * **布局真值**口径（2026-10-27 定案，优先级高于上面两个口径）。
@@ -305,9 +307,8 @@ internal fun MeloXListDetailLayout(
         val viewport = LocalLunoraViewport.current
         val size = IntSize(constraints.maxWidth, constraints.maxHeight)
         val seam = viewport?.paneGap?.takeIf { it.fits(size.width) }
-        val split = MeloXSettingsRuntime.splitScreenEnabled && (seam != null ||
-            (viewport?.constrainedByFold != true &&
-                meloXUsesListDetail(constraints, true, viewport?.physicalDensity ?: density.density)))
+        val split = MeloXSettingsRuntime.splitScreenEnabled &&
+            (viewport?.splitAllowed ?: meloXUsesListDetail(constraints, true, density.density))
         androidx.compose.runtime.SideEffect { state.measuredSplit = split }
         DisposableEffect(state) { onDispose { state.measuredSplit = null } }
         val leftWidth = if (split) seam?.leftEnd ?: (size.width / 2) else size.width
@@ -328,6 +329,12 @@ internal fun MeloXListDetailLayout(
         }
         val leftSide = sideClearance(false)
         val rightSide = sideClearance(true)
+        val detailContentSize = with(density) {
+            IntSize(
+                (rightSize.width - rightSide.roundToPx()).coerceAtLeast(0),
+                (rightSize.height - rightTop.roundToPx()).coerceAtLeast(0),
+            )
+        }
         Layout(
             modifier = Modifier.fillMaxSize(),
             content = {
@@ -347,14 +354,14 @@ internal fun MeloXListDetailLayout(
                         CompositionLocalProvider(
                             LocalMeloXListDetail provides true,
                             LocalMeloXInDetailPane provides true,
-                            LocalMeloXPaneSize provides rightSize,
+                            LocalMeloXPaneSize provides detailContentSize,
                         ) { listeningPane() }
                     }
                     CompositionLocalProvider(
                         LocalDetailPaneState provides state,
                         LocalMeloXListDetail provides split,
                         LocalMeloXInDetailPane provides true,
-                        LocalMeloXPaneSize provides IntSize((rightSize.width - with(density) { rightSide.roundToPx() }).coerceAtLeast(0), (rightSize.height - with(density) { rightTop.roundToPx() }).coerceAtLeast(0)),
+                        LocalMeloXPaneSize provides detailContentSize,
                     ) {
                         if (split) state.slots.forEach { slot ->
                             key(slot.key) {

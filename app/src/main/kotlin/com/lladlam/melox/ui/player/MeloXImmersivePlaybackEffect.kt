@@ -7,6 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -48,23 +51,31 @@ fun MeloXImmersivePlaybackEffect(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val lightBackground = MaterialTheme.colorScheme.background.luminance() > .179f
+    val latestLightBackground = rememberUpdatedState(lightBackground)
 
     // 1) 离场还原：仅当 effect 永久离开 composition 时把系统栏全部还原。
     //    旋转(config 变化)不会重跑此 effect，因此旋转途中不会 show 闪一下。
-    DisposableEffect(Unit) {
+    DisposableEffect(context, view) {
         onDispose {
             val activity = context.findActivity() ?: return@onDispose
             val controller = WindowCompat.getInsetsController(activity.window, view)
             controller.show(WindowInsetsCompat.Type.systemBars())
+            controller.isAppearanceLightStatusBars = latestLightBackground.value
+            controller.isAppearanceLightNavigationBars = latestLightBackground.value
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
         }
     }
 
     // 2) 状态应用：仅在 enabled / type 变化时重跑，且**没有**会 show 旧栏的 onDispose。
     //    旋转时从 hide(statusBars) 平滑升级到 hide(systemBars)，不闪。
-    LaunchedEffect(enabled, type) {
+    LaunchedEffect(context, view, enabled, type) {
         val activity = context.findActivity() ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(activity.window, view)
         if (enabled) {
+            // Landscape hides both bars. Restore navigation when rotating back to portrait.
+            val restored = WindowInsetsCompat.Type.systemBars() and type.inv()
+            if (restored != 0) controller.show(restored)
             controller.hide(type)
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -73,19 +84,18 @@ fun MeloXImmersivePlaybackEffect(
             // settled. Showing them on the first close frame made the page
             // visibly slide down during the mini-player animation (issue #93).
             kotlinx.coroutines.delay(320L)
-            controller.show(type)
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
         }
     }
 
     // 沉浸播放期间强制亮色图标（深色播放器底）。用 SideEffect 每重组维持，
     // 确保压过 MeloXTheme 的 SideEffect（它在更外层、先执行）。
-    if (enabled) {
-        SideEffect {
-            val activity = context.findActivity() ?: return@SideEffect
-            val controller = WindowCompat.getInsetsController(activity.window, view)
-            controller.isAppearanceLightStatusBars = false
-            controller.isAppearanceLightNavigationBars = false
-        }
+    SideEffect {
+        val activity = context.findActivity() ?: return@SideEffect
+        val controller = WindowCompat.getInsetsController(activity.window, view)
+        controller.isAppearanceLightStatusBars = !enabled && lightBackground
+        controller.isAppearanceLightNavigationBars = !enabled && lightBackground
     }
 }
 

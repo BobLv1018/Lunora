@@ -420,7 +420,7 @@ fun MeloXApp(
     val searchCoversChrome by remember(headerFlight) { derivedStateOf { headerFlight.value >= .64f } }
     drawerVisibility.targetState = heartTab && drawer
     val drawerReveal = androidx.compose.animation.core.animateFloatAsState(
-        if (heartTab && drawer && !listDetailMode) 1f else 0f,
+        if (heartTab && drawer) 1f else 0f,
         animationSpec = androidx.compose.animation.core.tween(if (MeloXSettingsRuntime.reduceMotion) 0 else 260),
         label = "drawer-bottom-chrome",
     )
@@ -1693,7 +1693,11 @@ fun MeloXApp(
                         clipboardTarget != null
                     val exitConfirmThresholdMs = 2_000L
                     var pendingExitAtMs by remember { mutableStateOf(0L) }
-                    BackHandler {
+                    // The adaptive content can register after CloudDrawer. Leave Back to the
+                    // drawer stack until it closes, regardless of subcomposition order.
+                    val drawerOwnsBack = heartTab && drawer && !anyOverlayVisible
+                    LaunchedEffect(drawerOwnsBack) { if (drawerOwnsBack) pendingExitAtMs = 0L }
+                    BackHandler(enabled = !drawerOwnsBack) {
                         // A critical security update cannot be dismissed with Back.
                         if (forcedUpdate != null) return@BackHandler
                         if (anyOverlayVisible) {

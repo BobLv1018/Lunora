@@ -418,10 +418,12 @@ fun SettingsScreen(
         ?: welcome?.source ?: MusicSource.Netease.takeIf { session.isLoggedIn }
     val settingsList = if (fromAvatar) remember { androidx.compose.foundation.lazy.LazyListState() }
         else androidx.compose.foundation.lazy.rememberLazyListState()
+    val drawerBack = com.lladlam.melox.ui.discovery.LocalDrawerSettingsBack.current
     Box(Modifier.fillMaxSize()) {
+        if (drawerBack != null) com.lladlam.melox.ui.discovery.DrawerBackRow(drawerBack)
         LazyColumn(
             state = settingsList,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(top = if (drawerBack == null) 0.dp else 48.dp),
             overscrollEffect = null,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp + statusBarTop, bottom = MeloXBottomContentClearance),
         ) {
@@ -4341,7 +4343,9 @@ private fun GeneralSettings(context: android.content.Context, source: MusicSourc
             grouped = true,
         )
         MeloXAccentSettings(context)
-        SettingsToggleRow(
+        val singlePageTablet = com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.singlePageTablet
+            ?: (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600)
+        if (!singlePageTablet) SettingsToggleRow(
             context,
             stringResource(R.string.settings_split_screen),
             "general_split_screen",
@@ -4349,7 +4353,7 @@ private fun GeneralSettings(context: android.content.Context, source: MusicSourc
             stringResource(R.string.settings_split_screen_hint),
             grouped = true,
         )
-        if (MeloXSettingsRuntime.splitScreenEnabled) {
+        if (!singlePageTablet && MeloXSettingsRuntime.splitScreenEnabled) {
             val positions = listOf(
                 MeloXSplitChromePosition.BottomLeft to stringResource(R.string.settings_position_bottom_left),
                 MeloXSplitChromePosition.BottomRight to stringResource(R.string.settings_position_bottom_right),

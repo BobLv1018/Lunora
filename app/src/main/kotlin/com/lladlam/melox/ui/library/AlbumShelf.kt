@@ -121,12 +121,26 @@ internal fun LibraryLanding(
     }
     val ordered = shelfOrder(all, layout.cards)
     val names = pages + mapOf("Albums" to "专辑架", "History" to "最近播放")
+    val drawerHeader = com.lladlam.melox.ui.discovery.LocalDrawerPageHeader.current
+    val sectionTitle = when (target) {
+        shelf -> "专辑架"
+        historyKey -> "最近播放"
+        else -> names[target.removePrefix("$browseKey-")] ?: "全部分类"
+    }
+    if (drawerHeader != null && open) {
+        androidx.compose.runtime.DisposableEffect(drawerHeader, source, sectionTitle) {
+            val child = com.lladlam.melox.ui.discovery.DrawerPageHeader(sectionTitle) { open = false }
+            drawerHeader.value = child
+            onDispose { if (drawerHeader.value === child) drawerHeader.value = null }
+        }
+    }
     fun showPage(id: String) {
         if (id != "Albums" && id != "History") select(id)
         show(when (id) { "Albums" -> shelf; "History" -> historyKey; else -> "$browseKey-$id" })
     }
     Box(Modifier.fillMaxSize().background(bg)) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = top + 52.dp, bottom = 190.dp),
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(
+            top = top + (if (drawerHeader == null) 52.dp else 12.dp), bottom = 190.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item("title") {
                 Text("曲库", Modifier.padding(horizontal = 27.dp), fontSize = 32.sp,
@@ -236,9 +250,9 @@ internal fun LibraryLanding(
         MeloXInterruptiblePage(visible = open, originKey = target, onBack = { open = false },
             modifier = Modifier.fillMaxSize().zIndex(1f)) {
             Column(Modifier.fillMaxSize().background(bg).padding(top = top)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (drawerHeader == null) Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { open = false }) { Text("‹ 曲库", fontSize = 17.sp) }
-                    Text(when (target) { shelf -> "专辑架"; historyKey -> "最近播放"; else -> names[target.removePrefix("$browseKey-")] ?: "全部分类" },
+                    Text(sectionTitle,
                         fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
                 }
                 when (target) {

@@ -70,6 +70,8 @@ internal fun DrawerTabPage(
         CompositionLocalProvider(LocalMeloXBackdrop provides backdrop) {
             if (route == AppTab.Search.name) {
                 SearchPageContent(MusicSource.Netease, back, onOpenRecognition)
+            } else if (route == AppTab.Settings.name) {
+                DrawerSettingsFrame(back, settings)
             } else {
                 var librarySettings by rememberSaveable { mutableStateOf(false) }
                 DrawerPageFrame(back) {
@@ -84,13 +86,12 @@ internal fun DrawerTabPage(
                         AppTab.Cloud.name -> MeloXCloudMusicScreen()
                         AppTab.Podcasts.name -> MeloXPodcastScreen(onExit = back)
                         AppTab.Explore.name -> MeloXExploreScreen()
-                        AppTab.Settings.name -> settings()
                         else -> LaunchedEffect(Unit) { back() }
                     }
                 }
                 if (librarySettings) {
                     AdaptiveActivityPage(isTopPage = true, onBack = { librarySettings = false }) { close ->
-                        DrawerPageFrame(close, settings)
+                        DrawerSettingsFrame(close, settings)
                     }
                 }
             }
@@ -125,20 +126,42 @@ internal fun HomeSearchPage(source: MusicSource, flight: androidx.compose.animat
     }
 }
 
+internal class DrawerPageHeader(val title: String, val up: () -> Unit)
+internal val LocalDrawerSettingsBack = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+@Composable
+private fun DrawerSettingsFrame(back: () -> Unit, settings: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+        CompositionLocalProvider(LocalStatusBarReserved provides true, LocalDrawerSettingsBack provides back) {
+            settings()
+        }
+    }
+}
+
+@Composable
+internal fun DrawerBackRow(back: () -> Unit, title: String? = null) {
+    val ink = MaterialTheme.colorScheme.onBackground
+    Row(
+        Modifier.clickable(role = Role.Button, onClick = back)
+            .heightIn(min = 48.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MeloXSymbolIcon(MeloXSymbol.ChevronLeft, Modifier.size(18.dp), ink, iconSize = 16.sp)
+        Text("返回", Modifier.padding(start = 4.dp), color = ink, fontSize = 16.sp)
+        if (title != null) Text(title, Modifier.padding(start = 20.dp), color = ink, fontSize = 19.sp)
+    }
+}
+
+internal val LocalDrawerPageHeader = staticCompositionLocalOf<MutableState<DrawerPageHeader?>?> { null }
+
 @Composable
 private fun DrawerPageFrame(back: () -> Unit, content: @Composable () -> Unit) {
-    val ink = MaterialTheme.colorScheme.onBackground
+    val header = remember { mutableStateOf<DrawerPageHeader?>(null) }
+    val child = header.value
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-        Row(
-            Modifier.clickable(role = Role.Button, onClick = back)
-                .heightIn(min = 48.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MeloXSymbolIcon(MeloXSymbol.ChevronLeft, Modifier.size(18.dp), ink, iconSize = 16.sp)
-            Text("返回", Modifier.padding(start = 4.dp), color = ink, fontSize = 16.sp)
-        }
+        DrawerBackRow(child?.up ?: back, child?.title)
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            CompositionLocalProvider(LocalStatusBarReserved provides true) { content() }
+            CompositionLocalProvider(LocalStatusBarReserved provides true, LocalDrawerPageHeader provides header) { content() }
         }
     }
 }

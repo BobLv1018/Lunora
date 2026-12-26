@@ -262,6 +262,7 @@ fun rememberMeloXWindowInfo(): MeloXWindowInfo {
     // 内容区、一个用整窗而互相打架。
     val ultrawideGeometry = meloXIsUltrawide(width, height)
     val splitEnabled = com.lladlam.melox.ui.settings.MeloXSettingsRuntime.splitScreenEnabled &&
+        viewport?.singlePageTablet != true &&
         (fold || automotive || ((viewport?.multiWindow != true || width >= 680) &&
             (profile != MeloXDeviceProfile.Tablet || height >= 520)))
     return when (widthClass) {

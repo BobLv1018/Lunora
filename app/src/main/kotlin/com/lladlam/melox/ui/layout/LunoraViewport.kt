@@ -1,6 +1,8 @@
 package com.lladlam.melox.ui.layout
 
 import android.app.Activity
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.absolutePadding
@@ -39,13 +41,19 @@ internal data class LunoraViewport(
     val multiWindow: Boolean,
     val paneGap: PaneGap? = null,
     val constrainedByFold: Boolean = false,
+    val tabletDevice: Boolean = false,
+    val automotive: Boolean = false,
 ) {
     val width = pixels.width / physicalDensity
     val height = pixels.height / physicalDensity
     val compact = width < 340 || height < 360
-    val splitAllowed = paneGap != null ||
+    // A physical hinge still separates content. A continuous tablet uses one page,
+    // even if the user imported a phone configuration with split mode enabled.
+    val singlePageTablet = !automotive && paneGap == null &&
+        (tabletDevice || minOf(width, height) >= 600f)
+    val splitAllowed = !singlePageTablet && (paneGap != null ||
         (!constrainedByFold && ((width >= 680 && height >= 360 && width > height && width < 2 * height) ||
-            (width >= 800 && height >= 600)))
+            (width >= 800 && height >= 600))))
     val layoutScale = minOf(1f, width / 340f, height / 260f).coerceAtLeast(.68f)
 }
 
@@ -89,7 +97,11 @@ internal fun LunoraWindowFrame(activity: Activity?, content: @Composable () -> U
         val size = IntSize(constraints.maxWidth, constraints.maxHeight)
         val layout = fitAroundFold(size, density.density, fold, dual, WindowInsets.captionBar.getTop(density))
         val bounds = layout.content
-        val viewport = LunoraViewport(bounds.size, density.density, multiWindow, layout.gap, bounds.size != size)
+        val config = LocalConfiguration.current
+        val viewport = LunoraViewport(bounds.size, density.density, multiWindow, layout.gap, bounds.size != size,
+            tabletDevice = config.smallestScreenWidthDp >= 600,
+            automotive = (config.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_CAR ||
+                activity?.packageManager?.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUTOMOTIVE) == true)
         val scale = if (activity?.isInPictureInPictureMode == true) 1f else viewport.layoutScale
         val adjusted = remember(density, scale) {
             if (scale == 1f) density else Density(density.density * scale, density.fontScale)

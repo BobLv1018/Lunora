@@ -1380,6 +1380,8 @@ private fun MeloXIOSLandscapeNowPlayingScene(
             // H 轮：车机档恒不位移（封面 + 控件整块恒在最左）；平板仍用绑定 .43W 的 0.285 定值。
             val columnShiftPx = constraints.maxWidth * (.5f - columns.atRest)
             val shortWindow = maxHeight < 380.dp
+            val roomyControls = twoPane && maxHeight >= 515.dp
+            val panelInset = if (roomyControls) 24.dp else if (twoPane) 8.dp else 0.dp
             Row(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -1657,7 +1659,7 @@ private fun MeloXIOSLandscapeNowPlayingScene(
 
                                 MeloXNowPlayingPage.Comments -> PlayerCommentsPanel(
                                     state, Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)
-                                        .padding(top = if (twoPane) 0.dp else 64.dp, bottom = if (twoPane) 0.dp else 54.dp),
+                                        .padding(top = if (twoPane) panelInset else 64.dp, bottom = if (twoPane) panelInset else 54.dp),
                                 )
                                 MeloXNowPlayingPage.Queue -> Box(
                                     Modifier
@@ -1676,9 +1678,8 @@ private fun MeloXIOSLandscapeNowPlayingScene(
                                                 // ★ G3：车机队列左缘同样跟着左移，贴紧封面右侧。
                                                 start = if (ultrawidePlayer) 0.dp
                                                 else MeloXCompactPageSelectorHPadding,
-                                                // ⚠ 顶部 64dp 是给「裸浮层」曲名栏让位；双栏右列没有浮层
-                                                //   （两者都在左列）⇒ 归零，列表铺满整列。
-                                                top = if (twoPane) 0.dp else 64.dp,
+                                                top = if (twoPane) panelInset else 64.dp,
+                                                end = if (roomyControls) 20.dp else 0.dp,
                                                 // ★ 底部让位**不靠 padding，靠渐隐归零点**（2026-10-21
                                                 //   按竖屏歌词/队列页同款做法修正）：
                                                 //   旧方案用 `bottom = 52dp` 把整个面板顶上去 ⇒ 视口被
@@ -1687,14 +1688,11 @@ private fun MeloXIOSLandscapeNowPlayingScene(
                                                 //   ⇒ bottom 收到 0、列表铺满整列；用 `fadeBottomTerminal`
                                                 //   把渐隐归零点顶到**三键顶部**（自屏幕底往上 52dp），
                                                 //   让最后一行在抵达三键前自然溶解，既不遮三键、也不丢行。
-                                                bottom = if (twoPane) 0.dp else 0.dp,
+                                                bottom = panelInset,
                                             ),
                                         showSongHeader = false,
                                         interactive = true,
-                                        // 双栏右列同样是横屏几何 ⇒ 与手机横屏同一档紧凑
-                                        // （四键栏 64 → 30dp）。右列没有常驻控件面板，
-                                        // 少这一档会让横屏双栏比手机横屏多占 34dp。
-                                        compact = true,
+                                        compact = !roomyControls,
                                         // ★ 底部渐隐（2026-10-21，学竖屏队列页的 `fadeBottomTerminal`）：
                                         //   · 竖屏让位量 = 控制条高 279dp + 手势条安全区；
                                         //   · 横屏三键是裸浮层、无底板，实际占位 = 42dp 行高 +

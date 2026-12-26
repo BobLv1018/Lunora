@@ -93,7 +93,7 @@ internal fun TabletListeningPane(
                 if (text) TabletLyrics(state, active && lyrics, tight)
                 else CompositionLocalProvider(LocalQueueInk provides colors.onSurface) {
                     MeloXQueuePanel(state, Modifier.fillMaxSize().testTag("tablet-queue"),
-                        showSongHeader = false, interactive = active && !lyrics, compact = true)
+                        showSongHeader = false, interactive = active && !lyrics, compact = tight)
                 }
             }
         }

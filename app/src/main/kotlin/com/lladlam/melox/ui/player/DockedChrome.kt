@@ -146,7 +146,10 @@ private fun DockGlass(
             1f to lerp(tint, Color.Black.copy(alpha = tint.alpha), if (dark) .11f else if (profile.soft) .13f else .065f),
         )
     }
+    val legacyTablet = android.os.Build.VERSION.SDK_INT < 31 &&
+        com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.singlePageTablet == true
     Box(modifier.clip(shape).border(.8.dp, outline, shape)
+        .then(if (legacyTablet) Modifier.background(base.copy(alpha = .84f), shape) else Modifier)
         .meloXLiquidBottomBar(shape, tint = Color.Transparent, surfaceColor = Color.Transparent,
             luminanceLayer = if (sample) LocalBottomBarLuminanceLayer.current else null,
             lensRadius = lensRadius, refractionHeight = 11.dp, blurRadius = 4.5.dp,
@@ -221,6 +224,9 @@ internal fun DockedChrome(
             .semantics { contentDescription = "收起底部面板" }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                 onClickLabel = "收起", onClick = dismiss))
+        // Some legacy tablet shells draw a gesture handle above the three-button navbar.
+        val handleSpace = if (!short && android.os.Build.VERSION.SDK_INT <= 28 &&
+            com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.singlePageTablet == true) 26.dp else 0.dp
         val tabsHeight = if (short) 50.dp else 60.dp
         val panelHeight = minOf(maxHeight * .64f, 470.dp)
         // Keep the expanded geometry while its queue is open. Only the card reads
@@ -258,6 +264,7 @@ internal fun DockedChrome(
                     }
                     val bar = Modifier.fillMaxWidth()
                         .stableNavigationBarsPadding(horizontal = false)
+                        .padding(bottom = handleSpace)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         .height(tabsHeight).padding(horizontal = navigationMargin(8.dp))
                         .graphicsLayer {
@@ -306,7 +313,7 @@ internal fun DockedChrome(
         androidx.compose.animation.AnimatedVisibility(
             visible = current.isSheet,
             modifier = Modifier.stableNavigationBarsPadding(horizontal = false)
-                .padding(bottom = tabsHeight),
+                .padding(bottom = tabsHeight + handleSpace),
             enter = if (motionOff) EnterTransition.None else
                 fadeIn(tween(160)) + expandVertically(tween(220), expandFrom = Alignment.Bottom),
             exit = if (motionOff) ExitTransition.None else

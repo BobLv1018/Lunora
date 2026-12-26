@@ -220,7 +220,7 @@ internal fun MeloXClassicNowPlayingScene(
                             MeloXNowPlayingPage.Comments -> PlayerCommentsPanel(state, Modifier.fillMaxSize(), ink = Color.White)
                             MeloXNowPlayingPage.Queue -> CompositionLocalProvider(LocalQueueInk provides Color.White) {
                                 MeloXQueuePanel(state = state, modifier = Modifier.fillMaxSize(), showSongHeader = false,
-                                    interactive = detailEnabled, compact = true)
+                                    interactive = detailEnabled, compact = !split || compact)
                             }
                             else -> Unit
                         }

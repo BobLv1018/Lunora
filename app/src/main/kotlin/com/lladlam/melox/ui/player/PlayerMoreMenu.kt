@@ -127,6 +127,9 @@ internal fun PlayerMoreMenu(
                         }
                     }
                     .clip(shape)
+                    // Pre-RenderEffect devices cannot blur high-contrast cover text under this menu.
+                    .then(if (android.os.Build.VERSION.SDK_INT < 31)
+                        Modifier.background(colors.surface.copy(alpha = .86f)) else Modifier)
                     .meloXGlassSurface(shape, surfaceColor = colors.surface.copy(alpha = .40f + .42f * profile.opacity))
                     .pointerInput(Unit) { detectTapGestures { } },
                     content = content,
