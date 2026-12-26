@@ -118,11 +118,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.first
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import com.lladlam.melox.core.account.NeteaseSessionStore
 import com.lladlam.melox.core.library.NeteaseLibraryClient
@@ -357,21 +357,8 @@ internal fun MeloXIOSNowPlayingScene(
         warmupDone = true
     }
     var showsLyricsControls by remember(state.mediaId) { mutableStateOf(true) }
-    // ★ 2026-10-23（用户报障「竖屏歌词页，我明明在操作，它却按时长消失了」）：
-    //   静置计时器的**重置脉冲**。
-    //
-    //   旧实现的唯一重置入口是 `setLyricsControlsVisible(true)`，而它只被两件事调用：
-    //   ① 控件隐藏后「点按歌词唤出」；② 页面选择器点选。于是**滚动歌词、点播放/暂停、
-    //   上一首/下一首、收藏、⋯、调音量**这些操作全都不会重置计时 —— 用户明明在操作，
-    //   面板照样按原始起跑时间收走（默认 5s，设置范围 3~15s）。
-    //
-    //   改用 SharedFlow 而不是原来的 `mutableIntStateOf` 计数，是因为计数必须作为
-    //   `LaunchedEffect` 的 key 才生效 ⇒ 每次重置都要在组合期读它 ⇒ **整个场景层重组**
-    //   （滚动时每秒好几次，正是播放页最贵的重组）。SharedFlow 在计时协程里收，
-    //   组合期零读取、零重组。判据语义不变：只是「重新起跑那一段计时」。
-    val lyricsControlsActivity = remember(state.mediaId) { MutableSharedFlow<Unit>(extraBufferCapacity = 8) }
-    // 自动隐藏播放和音量控件，保留底部翻页入口。
-    val bottomControlsAutoHide = page == MeloXNowPlayingPage.Lyrics || page == MeloXNowPlayingPage.Queue
+    val lyricsControlsActivity = remember(state.mediaId) { PhoneLyricsActivity() }
+    val bottomControlsAutoHide = page == MeloXNowPlayingPage.Lyrics
     val editingComment = page == MeloXNowPlayingPage.Comments &&
         WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val bottomControlsVisible = (!bottomControlsAutoHide || showsLyricsControls) && !editingComment
@@ -396,60 +383,19 @@ internal fun MeloXIOSNowPlayingScene(
 
     fun setLyricsControlsVisible(visible: Boolean) {
         // 任何显式交互都算一次活动：面板自身回调（换字号 / 唤出）也会走到这里。
-        lyricsControlsActivity.tryEmit(Unit)
+        lyricsControlsActivity.ping()
         showsLyricsControls = visible
     }
 
     LaunchedEffect(page) {
         showsLyricsControls = true
     }
-    // Treat every media item as fresh lyric-page activity.  Headset next/prev
-    // changes the track without necessarily changing the page, so omitting the
-    // media id left the controls permanently visible after a hardware skip.
-    // ★ 拖动进度条期间**暂停**静置自动隐藏（2026-10-19 用户报障：拖进度条不该把控件条
-    //   收走）。根因是进度条的 Slider 不经过 `setLyricsControlsVisible`，计时器照常跑；
-    //   一旦拖动超过静置阈值，控件条（连同手指底下的进度条）会在拖拽中途被隐藏 ——
-    //   体验直接断裂。判据取共享的 scrub 预览状态（仅拖动期间非 null），松手回 null
-    //   后本 effect 重启并**重新完整计时**，所以松手不会立刻消失。
-    //
-    // ★★ 2026-10-23：计时改成「等一次活动脉冲，等不到才收」。
-    //   原来是一次性 `delay(阈值)` 走到底：只要中途没有任何东西重启本 effect，
-    //   5 秒一到照收 —— 而重启入口只有「点按唤出 / 点选页面」两条，**滚动歌词、
-    //   点播放键 / 上一首 / 收藏 / ⋯、调音量**统统不算 ⇒ 用户正在操作却被打断。
-    //   现在每一段计时都可以被 `lyricsControlsActivity` 的一次发射重置，
-    //   发射源是场景根节点的指针嗅探（见 `meloXUserActivityPing`），覆盖整页。
-    //   ⚠ 只在「真的等满一整段没有任何活动」时才隐藏，语义仍是静置自动隐藏。
-    LaunchedEffect(page, state.mediaId, showsLyricsControls) {
-        if (!bottomControlsAutoHide || !showsLyricsControls) return@LaunchedEffect
-        val autoHideMs = MeloXSettingsRuntime.lyricInterfaceAutoHideDelayMs.toLong()
-        var idleMs = 0L
-        while (true) {
-            // 200ms 一片：既可被活动脉冲立刻打断（`first()` 返回即有活动），
-            // 也能及时看到「用户开始拖进度条」。最后一片按剩余量收敛 ⇒ 落点仍是 5s。
-            val sliceMs = minOf(200L, autoHideMs - idleMs).coerceAtLeast(1L)
-            val pinged = withTimeoutOrNull(sliceMs) { lyricsControlsActivity.first() } != null
-            if (pinged) {
-                idleMs = 0L
-                continue
-            }
-            // 拖动进度条期间**不计时**（2026-10-19 用户报障：不该在拖拽中途被收走）。
-            // 兜底：10s 没有新的拖动事件 ⇒ 判为手势已被系统取消，清掉预览态继续计时。
-            if (scrubPreviewState.previewPositionMs != null) {
-                if (scrubPreviewState.isStale(10_000L)) {
-                    scrubPreviewState.clear()
-                    idleMs = 0L
-                } else {
-                    idleMs = 0L
-                }
-                continue
-            }
-            idleMs += sliceMs
-            if (idleMs >= autoHideMs) {
-                showsLyricsControls = false
-                return@LaunchedEffect
-            }
-        }
-    }
+    PhoneLyricsTimeout(
+        enabled = bottomControlsAutoHide && !isLandscape && lyricsActive,
+        activity = lyricsControlsActivity,
+        visible = showsLyricsControls,
+        scrub = scrubPreviewState,
+    ) { showsLyricsControls = it }
 
     // Consolidate the page cross-fade into a single Transition so the five
     // page states share one spring timeline instead of ten independent
@@ -525,6 +471,7 @@ internal fun MeloXIOSNowPlayingScene(
             .meloXUserActivityPing(
                 enabled = bottomControlsAutoHide,
                 activity = lyricsControlsActivity,
+                wake = if (!showsLyricsControls) ({ setLyricsControlsVisible(true) }) else null,
             ),
     ) {
         Column(
@@ -830,21 +777,22 @@ internal fun MeloXIOSNowPlayingScene(
                 }
             }
         }
-        // Keep a single selector mounted while the larger controls fade in and out.
-        CompositionLocalProvider(LocalMeloXBackdrop provides selectorBackdrop) {
-        ScenePageSelector(
-            state = state,
-            page = page,
-            useVectorGlyphs = true,
-            onPageSelected = { destination ->
-                setLyricsControlsVisible(true)
-                onPageChanged(if (page == destination) MeloXNowPlayingPage.Artwork else destination)
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
-                .meloXPlayerNavigationBarsPadding()
-                .padding(horizontal = 32.dp, vertical = 1.dp)
-                .then(sharedTransitionScope.npMorphElement("np-selector", avScope)),
-        )
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !bottomControlsAutoHide || showsLyricsControls,
+            modifier = Modifier.align(Alignment.BottomCenter).meloXPlayerNavigationBarsPadding(),
+            enter = fadeIn(tween(180)), exit = fadeOut(tween(160)),
+        ) {
+            CompositionLocalProvider(LocalMeloXBackdrop provides selectorBackdrop) {
+                ScenePageSelector(
+                    state = state, page = page, useVectorGlyphs = true,
+                    onPageSelected = { destination ->
+                        setLyricsControlsVisible(true)
+                        onPageChanged(if (page == destination) MeloXNowPlayingPage.Artwork else destination)
+                    },
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 1.dp)
+                        .then(sharedTransitionScope.npMorphElement("np-selector", avScope)),
+                )
+            }
         }
     }
     }
@@ -1266,15 +1214,10 @@ private fun MeloXIOSLandscapeNowPlayingScene(
     //   两块一起淡出、一起被歌词点按 / 滑动唤出，与竖屏那份 `showsLyricsControls`
     //   同一套语义（竖屏它还管底部控件条）。
     var showsInterface by remember(state.mediaId) { mutableStateOf(true) }
-    // ★ 2026-10-23：与竖屏同一处修复 —— 重置脉冲改用 SharedFlow（见竖屏 `lyricsControlsActivity`
-    //   的长注释：原来的组合期计数器只在「点按唤出 / 点选页面」时递增，滚动歌词与点三键都不算
-    //   ⇒ 用户正在操作却被按时长收走）。
-    val landscapeInterfaceActivity =
-        remember(state.mediaId) { MutableSharedFlow<Unit>(extraBufferCapacity = 8) }
-
+    val landscapeInterfaceActivity = remember(state.mediaId) { PhoneLyricsActivity() }
 
     fun select(destination: MeloXNowPlayingPage) {
-        landscapeInterfaceActivity.tryEmit(Unit)
+        landscapeInterfaceActivity.ping()
         showsInterface = true
         // ★ 再点一次当前页 ⇒ 退回**封面态**（`Artwork`）。
         //   ⚠ 2026-10-07 起**双栏也恢复这条开关**（旧注释「双栏不做退回封面页的开关 /
@@ -1294,25 +1237,12 @@ private fun MeloXIOSLandscapeNowPlayingScene(
     LaunchedEffect(page) {
         showsInterface = true
     }
-    LaunchedEffect(page, showsInterface) {
-        // ⚠ 双栏没有可隐藏的浮层（右列既无曲名栏也无三键），而 `isInterfaceHidden` 会改
-        //   歌词面板自身的字号 ⇒ 若沿用自动隐藏，读词读一半字号会突然变化。双栏恒不隐藏。
-        if (twoPane) return@LaunchedEffect
-        // 只有歌词页需要沉浸：封面页靠三键翻页、队列页 padding 已给三键让位，两页恒显。
-        if (page != MeloXNowPlayingPage.Lyrics || !showsInterface) return@LaunchedEffect
-        // 与竖屏同一条逻辑：等满一整段没有任何活动才收；任何活动脉冲都重新起跑。
-        while (true) {
-            val idled = withTimeoutOrNull(
-                MeloXSettingsRuntime.lyricInterfaceAutoHideDelayMs.toLong(),
-            ) {
-                landscapeInterfaceActivity.first()
-            }
-            if (idled == null) {
-                showsInterface = false
-                return@LaunchedEffect
-            }
-        }
-    }
+    PhoneLyricsTimeout(
+        enabled = !twoPane && page == MeloXNowPlayingPage.Lyrics && lyricsActive &&
+            com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail != true,
+        activity = landscapeInterfaceActivity,
+        visible = showsInterface,
+    ) { showsInterface = it }
 
     // ★★ 天际歌词「一镜到底」：歌词页左侧那枚大封面（与 SharedHost 持久封面同位置）
     //   ⇄ 天际里居中的 132dp 封面，走共享元素 `np-skyline-artwork`。
@@ -1362,6 +1292,7 @@ private fun MeloXIOSLandscapeNowPlayingScene(
             .meloXUserActivityPing(
                 enabled = !twoPane && page == MeloXNowPlayingPage.Lyrics,
                 activity = landscapeInterfaceActivity,
+                wake = if (!showsInterface) ({ showsInterface = true }) else null,
             ),
     ) {
         // 中间「封面 + 右列」整块与 SharedHost 封面层的 BoxWithConstraints 边界完全一致
@@ -1698,11 +1629,11 @@ private fun MeloXIOSLandscapeNowPlayingScene(
                                         isInterfaceHidden = !twoPane && !showsInterface,
                                         controlsRevealHeight = if (twoPane) 0.dp else 56.dp,
                                         onInterfaceInteraction = {
-                                            landscapeInterfaceActivity.tryEmit(Unit)
+                                            landscapeInterfaceActivity.ping()
                                             showsInterface = true
                                         },
                                         onInterfaceVisibilityChange = {
-                                            landscapeInterfaceActivity.tryEmit(Unit)
+                                            landscapeInterfaceActivity.ping()
                                             showsInterface = it
                                         },
                                         // Skyline is an explicit alternate presentation. Enabling it
@@ -2546,59 +2477,78 @@ private fun MeloXPlaybackUiState.transitionDisplayTitle(): String =
 private fun MeloXPlaybackUiState.transitionDisplayArtist(): String =
     if (isInTransition) incomingArtist.ifBlank { artist } else artist
 
-/**
- * 「用户正在操作」嗅探器 —— 播放页静置自动隐藏（沉浸）的重置脉冲来源。
- *
- * 为什么挂在场景根节点上：静置计时器的重置入口原先只有「控件隐藏时点按唤出」和
- * 「点选页面选择器」两条，**滚动歌词 / 点播放暂停 / 上一首下一首 / 收藏 / ⋯ / 调音量
- * / 长按**全都不算活动 ⇒ 用户明明在操作，控件条照样按起跑时间被收走（用户报障）。
- * 挂根节点一次覆盖全部手势：祖先恒在命中路径上，不必逐个按钮接线，以后新增控件也自动覆盖。
- *
- * 三条硬约束：
- * ① **只观察，不消费**：走 [PointerEventPass.Initial]（全链路第一站），不调用
- *    `consume()`、不 return 任何东西 ⇒ 滚动、点击、拖拽全部原样继续下发给真正的接收者。
- *    （歌词根节点上那条 `detectPassThroughTap` 的注释解释过：一旦消费就会把歌词"焊死"。）
- * ② **节流**：长滑一次会产生上百个移动事件，逐个发射等于每次重组一遍场景层。
- *    这里按 [MeloXUserActivityPingIntervalMs] 节流，只要求「远小于最短的自动隐藏时长
- *    （3s）」，保证滑动期间计时器永远重置不到点。
- * ③ **不读组合期状态**：脉冲走 SharedFlow 在计时协程里收，调用方不做
- *    `mutableIntStateOf` 计数 ⇒ 重置动作本身**零重组**。
- */
-private fun Modifier.meloXUserActivityPing(
+internal val LocalLyricsIdleBlocked = androidx.compose.runtime.compositionLocalOf { false }
+
+// A generation also distinguishes a quick press + release within one frame.
+private class PhoneLyricsActivity {
+    var held = false
+    val generation = MutableStateFlow(0L)
+    fun ping() { generation.value++ }
+}
+
+@Composable
+private fun PhoneLyricsTimeout(
     enabled: Boolean,
-    activity: MutableSharedFlow<Unit>,
-): Modifier {
-    if (!enabled) return this
-    // ⚠ key 用 `activity`（`remember` 出来的稳定实例）而不是 lambda：lambda 每次重组都是
-    //   新实例，一旦被当作 key 就会让指针观察协程重启、把节流计时清零。
-    return pointerInput(activity) {
-        awaitPointerEventScope {
-            var lastAtMs = Long.MIN_VALUE
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                val isActivity = when (event.type) {
-                    PointerEventType.Press,
-                    PointerEventType.Move,
-                    PointerEventType.Release,
-                    -> true
-                    else -> false
-                }
-                if (!isActivity) continue
-                // 抬起也算一次：长按（不移动）之后松手同样不该马上被收走。
-                val nowMs = event.changes.firstOrNull()?.uptimeMillis ?: continue
-                if (lastAtMs == Long.MIN_VALUE ||
-                    nowMs - lastAtMs >= MeloXUserActivityPingIntervalMs
-                ) {
-                    lastAtMs = nowMs
-                    activity.tryEmit(Unit)
-                }
+    activity: PhoneLyricsActivity,
+    visible: Boolean,
+    scrub: MeloXScrubPreviewState? = null,
+    onVisible: (Boolean) -> Unit,
+) {
+    val ready = enabled && !LocalLyricsIdleBlocked.current &&
+        androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    val timeout = MeloXSettingsRuntime.lyricInterfaceAutoHideDelayMs.toLong()
+    LaunchedEffect(activity, ready, visible, timeout) {
+        if (!ready) {
+            onVisible(true)
+            return@LaunchedEffect
+        }
+        if (!visible) return@LaunchedEffect
+        activity.generation.collectLatest {
+            if (activity.held) return@collectLatest
+            while (scrub?.previewPositionMs != null) {
+                if (scrub.isStale(10_000L)) scrub.clear() else delay(200)
             }
+            delay(timeout)
+            if (!activity.held && scrub?.previewPositionMs == null) onVisible(false)
         }
     }
 }
 
-/** 活动脉冲节流窗口（ms）。必须显著小于自动隐藏时长的设置下限（3s）。 */
-private const val MeloXUserActivityPingIntervalMs = 400L
+// Observe press/release, not every scroll frame. Only claim a stationary wake-up tap.
+private fun Modifier.meloXUserActivityPing(
+    enabled: Boolean,
+    activity: PhoneLyricsActivity,
+    wake: (() -> Unit)?,
+): Modifier {
+    if (!enabled) return this
+    return pointerInput(activity, wake != null) {
+        try {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                activity.held = true
+                activity.ping()
+                var tap = wake != null
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.singleOrNull()
+                    if (change == null || change.id != down.id ||
+                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop ||
+                        change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                    ) tap = false
+                    if (tap && change != null && !change.pressed && !change.isConsumed) {
+                        change.consume()
+                        wake?.invoke()
+                    }
+                } while (event.changes.any { it.pressed })
+                activity.held = false
+                activity.ping()
+            }
+        } finally {
+            activity.held = false
+            activity.ping()
+        }
+    }
+}
 
 internal class TabletLyricsIdle {
     var mounted by mutableStateOf(false)

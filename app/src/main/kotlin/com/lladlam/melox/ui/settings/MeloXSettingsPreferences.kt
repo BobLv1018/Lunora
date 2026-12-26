@@ -140,6 +140,7 @@ enum class MeloXLyricsFontWeight(val composeWeight: FontWeight) {
 
 /** Process-visible settings used by UI paths that need immediate recomposition. */
 object MeloXSettingsRuntime {
+    const val DefaultLyricHideMs = 10_000
     var splitScreenEnabled by mutableStateOf(true)
         internal set
     var autoSplitNavigation by mutableStateOf(true)
@@ -329,7 +330,7 @@ object MeloXSettingsRuntime {
         internal set
     var lyricTranslationOpacity by mutableStateOf(.9f)
         internal set
-    var lyricInterfaceAutoHideDelayMs by mutableStateOf(5_000)
+    var lyricInterfaceAutoHideDelayMs by mutableStateOf(DefaultLyricHideMs)
         internal set
     var lyricScrollHideThresholdDp by mutableStateOf(200)
         internal set
@@ -756,7 +757,7 @@ object MeloXSettingsRuntime {
         lyricRomanizationOpacity = MeloXSettingsPreferences.float(app, "lyrics_romanization_opacity", .9f).coerceIn(.4f, .9f)
         lyricTranslationFontScale = MeloXSettingsPreferences.float(app, "lyrics_translation_font_scale", .65f).coerceIn(.5f, .8f)
         lyricTranslationOpacity = MeloXSettingsPreferences.float(app, "lyrics_translation_opacity", .9f).coerceIn(.4f, .9f)
-        lyricInterfaceAutoHideDelayMs = MeloXSettingsPreferences.int(app, "lyrics_interface_auto_hide_ms", 5_000).coerceIn(3_000, 15_000)
+        lyricInterfaceAutoHideDelayMs = MeloXSettingsPreferences.int(app, "lyrics_interface_auto_hide_ms", DefaultLyricHideMs).coerceIn(3_000, 15_000)
         lyricScrollHideThresholdDp = MeloXSettingsPreferences.int(app, "lyrics_scroll_hide_threshold_dp", 200).coerceIn(40, 240)
         lyricCascadeDelayMs = MeloXSettingsPreferences.float(app, "lyrics_cascade_delay_ms", 21f).coerceIn(0f, 100f)
         lyricCascadeDelayIncreaseMs = MeloXSettingsPreferences.float(app, "lyrics_cascade_delay_increase_ms", 5f).coerceIn(0f, 100f)

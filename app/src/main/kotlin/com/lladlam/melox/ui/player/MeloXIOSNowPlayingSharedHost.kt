@@ -1365,6 +1365,9 @@ fun MeloXIOSNowPlayingSharedHost(
                     LocalDockMotion provides (if (shellSettledByState || suppressOriginSharedTransition) null else dockMotion),
                     LocalPlayerMoreAnchor provides moreAnchor,
                     LocalTabletLyricsIdle provides tabletIdle,
+                    LocalLyricsIdleBlocked provides (showActions || retainActions || showQuality ||
+                        actionsOverlayVisible || state.showOutputPicker || showLandscapeSkyline ||
+                        transitionInFlight || orientationBusy || !shellFullyExpanded),
                     LocalMenuFlight provides actionFlight.asState(),
                     // ⚠⚠ 过渡进行中把**场景内全部控件**（暂停 / 上一首 / 下一首 / 音量条…）
                     //   显式禁用（用户报障「下拉返回的缩小播放器里的按钮还能被点击」）。
