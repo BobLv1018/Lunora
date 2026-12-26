@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.transformations
 import coil3.request.crossfade
 import com.lladlam.melox.playback.MeloXAudioReactiveRuntime
 import com.lladlam.melox.MeloXAppVisibility
@@ -62,10 +64,15 @@ private fun startingGradient(palette: ArtworkDynamicPalette) = Brush.linearGradi
 internal fun MeloXBlurredArtworkBackdrop(
     artworkUrl: String?,
     modifier: Modifier = Modifier,
+    bakeOnLegacy: Boolean = false,
 ) {
     val context = LocalContext.current
-    val artworkModel = remember(context, artworkUrl) {
-        ImageRequest.Builder(context).data(artworkUrl).size(320, 320).crossfade(220).build()
+    val artworkModel = remember(context, artworkUrl, bakeOnLegacy) {
+        ImageRequest.Builder(context).data(artworkUrl).size(320, 320).crossfade(220).apply {
+            if (bakeOnLegacy && android.os.Build.VERSION.SDK_INT < 31) {
+                allowHardware(false).transformations(com.lladlam.melox.ui.settings.SceneBlur(52))
+            }
+        }.build()
     }
     MeloXBlurredBackdrop(artworkModel, modifier)
 }

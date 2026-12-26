@@ -756,6 +756,8 @@ private fun MeloXAppleMusicLyricsPanel(
         if (wordTiming) timed?.withBackingDisplayTiming()?.withEnglishDisplayTiming() else timed
     }
     val lines = renderedDocument?.lines.orEmpty()
+    val playerViewport = com.lladlam.melox.ui.layout.LocalLunoraViewport.current
+    val tabletStage = playerViewport?.tabletRail == true && playerViewport.width > playerViewport.height
     val namedEnsemble = remember(renderedDocument) {
         lines.mapNotNull { it.agent?.takeIf { voice -> voice.alignment != LyricAgentAlignment.Center &&
             voice.name.isNotBlank() && voice.name != voice.id && !voice.id.startsWith("qrc-") }?.id }
@@ -1499,7 +1501,7 @@ private fun MeloXAppleMusicLyricsPanel(
                     !shellTransitioning.value && !isBrowsingLyrics && scrubPositionMs == null
                 val blurStrength = if (!blurEnabled) 0f else MeloXSettingsRuntime.lyricBlurStrength *
                     (if (isInterfaceHidden) MeloXSettingsRuntime.lyricHiddenInterfaceBlurScale
-                     else MeloXSettingsRuntime.lyricDistanceBlurScale)
+                     else MeloXSettingsRuntime.lyricDistanceBlurScale) * (if (tabletStage) .22f else 1f)
                 val rowEffects = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MeloXSettingsRuntime.lyricBlurEnabled) {
                     remember(density.density) { LyricBlurEffects(density.density) }
                 } else null
@@ -1665,7 +1667,9 @@ private fun MeloXAppleMusicLyricsPanel(
                         // scale≈1.0，吸附到精确 1.0 ⇒ 去掉每帧 saveLayer / 图层重建；其余行
                         // 按台阶量化，使同台阶内不触发逐行 recomposition。台阶在 34sp 文字上
                         // 不可辨，过渡观感逐字节一致。滚动位移 visualOffset 保持连续（平滑）。
-                        val quantizedRowAlpha = meloxQuantizeRowAlpha(rowAlpha)
+                        val quantizedRowAlpha = meloxQuantizeRowAlpha(
+                            if (tabletStage && !isActiveLine && effectiveFocus < .05f)
+                                rowAlpha.coerceIn(.42f, .50f) * disappearAlpha else rowAlpha)
                         val quantizedScale = meloxQuantizeLayerScale(scale)
 
                         if (showsInterlude) {
@@ -1681,7 +1685,13 @@ private fun MeloXAppleMusicLyricsPanel(
                         }
 
                         MeloXUpstreamLyricLine(
-                            line = line,
+                            line = if (!tabletStage) line else remember(line) {
+                                // Display-only: keep voice IDs, backing tracks and timing for edits.
+                                line.copy(agent = line.agent?.copy(alignment = LyricAgentAlignment.Normal),
+                                    accompaniment = line.accompaniment.map { voice ->
+                                        voice.copy(agent = voice.agent?.copy(alignment = LyricAgentAlignment.Normal))
+                                    })
+                            },
                             singer = line.agent?.takeIf { namedEnsemble && it.id != lines.getOrNull(index - 1)?.agent?.id &&
                                 it.alignment != LyricAgentAlignment.Center && it.name != it.id &&
                                 !it.id.startsWith("qrc-") }?.name,

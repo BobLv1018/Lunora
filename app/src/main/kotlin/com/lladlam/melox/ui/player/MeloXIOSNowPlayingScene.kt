@@ -1380,6 +1380,70 @@ private fun MeloXIOSLandscapeNowPlayingScene(
             // H 轮：车机档恒不位移（封面 + 控件整块恒在最左）；平板仍用绑定 .43W 的 0.285 定值。
             val columnShiftPx = constraints.maxWidth * (.5f - columns.atRest)
             val shortWindow = maxHeight < 380.dp
+            // The player owns a single canvas, independently of library list/detail preferences.
+            if (com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail == true &&
+                maxWidth >= 760.dp && maxHeight >= 460.dp) {
+                val current = if (page == MeloXNowPlayingPage.Artwork) MeloXNowPlayingPage.Lyrics else page
+                val compactControls = maxHeight < 570.dp
+                val inset = if (compactControls) 8.dp else 24.dp
+                Box(Modifier.align(Alignment.TopStart).padding(top = 8.dp)
+                    .clip(CircleShape).background(Color.White.copy(alpha = .13f))
+                    .clickable(onClick = onDismiss).padding(horizontal = 18.dp).height(48.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text("‹  收起", fontSize = 17.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+                Column(Modifier.fillMaxSize().padding(start = columns.primary + columns.gutter,
+                    end = inset, top = inset, bottom = inset + 16.dp)) {
+                    Row(Modifier.fillMaxWidth().height(if (compactControls) 64.dp else 84.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MeloXPlaybackTitleMenu(state = state, onOpenQueue = { select(MeloXNowPlayingPage.Queue) },
+                            modifier = Modifier.weight(1f), titleSize = if (compactControls) 23.sp else 29.sp,
+                            titleLineHeight = if (compactControls) 28.sp else 36.sp,
+                            artistSize = 18.sp, artistLineHeight = 24.sp)
+                        MeloXCircleIconButton(onClick = favorite.toggle, modifier = Modifier.size(48.dp)
+                            .dockPart(DockPart.Favorite).semantics { contentDescription = if (favorite.liked == true) "取消收藏" else "收藏" }) {
+                            MeloXAnimatedFavoriteStar(liked = favorite.liked == true, modifier = Modifier.size(24.dp),
+                                color = if (favorite.liked == true) Color(0xffffb680) else Color.White)
+                        }
+                        MeloXCircleIconButton(onClick = onShowActions, modifier = Modifier.size(48.dp)
+                            .playerMoreAnchor().dockPart(DockPart.More).semantics { contentDescription = "更多操作" }) {
+                            MeloXSymbolIcon(MeloXSymbol.Ellipsis, Modifier.size(24.dp), Color.White, iconSize = 21.sp)
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp))) {
+                        when (current) {
+                            MeloXNowPlayingPage.Queue -> MeloXQueuePanel(state, Modifier.fillMaxSize(),
+                                showSongHeader = false, motionAnimating = motionAnimating)
+                            MeloXNowPlayingPage.Comments -> PlayerCommentsPanel(state, Modifier.fillMaxSize().imePadding())
+                            else -> MeloXIOSLyricsPanel(state, Modifier.fillMaxSize(),
+                                active = lyricsActive, allowAutomaticSkyline = false,
+                                edgeFadeTop = 32.dp, edgeFadeBottom = 32.dp, edgeBlurMax = 1.dp,
+                                focusPositionOverride = .45f, shellTransitioning = shellTransitioning)
+                        }
+                    }
+                    SceneProgressControl(state, onShowQuality, Modifier.fillMaxWidth().dockPart(DockPart.Progress), showTotalTime = true)
+                    SceneTransportControls(state, compact = compactControls)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(when {
+                            state.shuffleEnabled -> "随机"
+                            state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE -> "单曲"
+                            state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ALL -> "循环"
+                            else -> "顺序"
+                        }, Modifier.clip(CircleShape).background(Color.White.copy(.11f))
+                            .clickable { state.cyclePlayMode() }.padding(14.dp), color = Color.White, fontSize = 15.sp)
+                        Box(Modifier.weight(1f)) {
+                            ScenePageSelector(state = state, page = current, compact = false, useVectorGlyphs = true,
+                                onPageSelected = { select(if (it == current) MeloXNowPlayingPage.Lyrics else it) },
+                                modifier = Modifier.then(sharedTransitionScope.npMorphElement("np-selector", animatedVisibilityScope)))
+                        }
+                        Text("${state.clockSpeed}×", Modifier.clip(CircleShape).background(Color.White.copy(.11f))
+                            .semantics { contentDescription = "播放倍速" }
+                            .clickable { state.cycleTabletSpeed() }.padding(14.dp), color = Color.White, fontSize = 15.sp)
+                    }
+                }
+                return@BoxWithConstraints
+            }
             val roomyControls = twoPane && maxHeight >= 515.dp
             val panelInset = if (roomyControls) 24.dp else if (twoPane) 8.dp else 0.dp
             Row(

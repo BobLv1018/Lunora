@@ -10,6 +10,8 @@
 
 ## Android
 
+平板横屏播放布局由 MeloXIOSNowPlayingScene 组织，持久封面和氛围背景由 MeloXIOSNowPlayingSharedHost 绘制。开屏过渡和主页账户入口共享 WelcomeAvatarState 中的画面与窗口坐标。
+
 平板导航与播放器分开布局。左侧导航复用竖向玻璃组件，底部使用 DockedChrome 的 playerOnly 模式。调整高度时同步检查 MeloXListDetailLayout 的内容留白。
 
 平板默认整窗单页，左侧导航由 `tabletRail` 独立控制，详情页与播放器遵循 `LunoraViewport.singlePageTablet`。布局基于实际窗口与设备最小宽度，区分 Android 多窗口和物理铰链，不按具体机型硬编码。详见 [多端说明](docs/multi-device.md)。

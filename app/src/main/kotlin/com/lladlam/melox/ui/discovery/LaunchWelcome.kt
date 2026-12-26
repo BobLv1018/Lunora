@@ -303,7 +303,7 @@ internal fun WelcomeHost(enabled: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun WelcomeOverlay(state: WelcomeAvatarState) {
     val appear = remember { Animatable(0f) }
-    val flight = remember { Animatable(0f) }
+    val flight = remember { mutableFloatStateOf(0f) }
     val reduce = MeloXSettingsRuntime.reduceMotion
     val accent = meloXAccent()
     val canvas = MaterialTheme.colorScheme.background
@@ -364,14 +364,38 @@ private fun WelcomeOverlay(state: WelcomeAvatarState) {
         }
         leaving = true
         withFrameNanos { }
+        if (!reduce && !skip && state.destination == null && state.menuDestination == null) {
+            withTimeoutOrNull(480L) {
+                snapshotFlow { state.menuDestination ?: state.destination }
+                    .first { it != null && !it.isEmpty }
+            }
+        }
         intoMenu = !reduce && state.menuDestination != null
         landing = (state.menuDestination ?: state.destination)?.takeIf { !reduce && it.width > 0f && it.height > 0f }
-        flight.animateTo(1f, tween(when {
-            reduce -> 0
-            landing == null -> 200
-            intoMenu -> 670
-            else -> 490
-        }, easing = if (intoMenu) CubicBezierEasing(.37f, .04f, .37f, 1f) else CubicBezierEasing(.32f, .04f, .16f, 1f)))
+        val duration = when {
+            reduce -> 0L
+            landing == null -> 200L
+            intoMenu -> 670L
+            else -> 540L
+        }
+        val easing = if (intoMenu) CubicBezierEasing(.37f, .04f, .37f, 1f) else CubicBezierEasing(.32f, .04f, .16f, 1f)
+        if (duration > 0L) {
+            // Bound the visual step after a stalled frame, but never trap a slow device on launch.
+            val start = withFrameNanos { it }
+            var previous = start
+            var elapsedNs = 0L
+            while (elapsedNs < duration * 1_000_000L) {
+                val now = withFrameNanos { it }
+                if (now - start > 1_600_000_000L) break
+                elapsedNs += (now - previous).coerceIn(0L, 48_000_000L)
+                previous = now
+                val target = if (intoMenu) state.menuDestination else state.destination
+                if (landing != null && target != null && !target.isEmpty) landing = target
+                flight.floatValue = easing.transform((elapsedNs / (duration * 1_000_000f)).coerceAtMost(1f))
+            }
+            flight.floatValue = 1f
+            withFrameNanos { }
+        }
         state.visible = false
     }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { root = it.boundsInWindow().topLeft }

@@ -22,6 +22,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -242,6 +243,7 @@ fun MeloXIOSNowPlayingSharedHost(
     var showLandscapeSkyline by remember { mutableStateOf(false) }
     var lyricsInterfaceHidden by remember { mutableStateOf(false) }
     val isLandscape = window.isLandscape
+    val tabletStage = isLandscape && LocalLunoraViewport.current?.tabletRail == true
     // ★ 平板横屏双栏（官方 WindowSizeClass 语义：宽 / 高都「非 Compact」= 宽 ≥ 600dp 且高 ≥ 480dp；
     //   2026-10-24 由写死像素门槛升级为尺寸分级；高度门槛才是手机拦路虎）。
     //   手机 / 竖屏恒 false ⇒ 下面所有新分支不进。
@@ -1253,7 +1255,21 @@ fun MeloXIOSNowPlayingSharedHost(
                     //   ⛔ 别在这里再叠一次 scaleY（双重拉伸会把光斑拉失真）；<br>
                     //   ⛔ 也别改成 translationY（外壳纵向压缩比 ≈0.09，px 位移会被压没）。
                     SceneWallpaper(sceneSlot(BackgroundScene.Player)) {
-                        if (
+                        if (tabletStage && MeloXSettingsRuntime.playerBackgroundMode != MeloXPlayerBackgroundMode.CustomImage) {
+                            val url = state.artworkUrl
+                            val app = LocalContext.current.applicationContext
+                            val ambient by androidx.compose.runtime.produceState(Color(0xff667391), url) {
+                                if (!url.isNullOrBlank()) {
+                                    val cells = ArtworkDynamicPaletteProvider.paletteFor(app, url).cells
+                                    val accent = cells.maxByOrNull { maxOf(it.red, it.blue, it.green) - minOf(it.red, it.blue, it.green) }
+                                    value = accent?.takeIf { maxOf(it.red, it.green, it.blue) > .26f } ?: Color(0xff667391)
+                                }
+                            }
+                            MeloXBlurredArtworkBackdrop(url, bakeOnLegacy = true)
+                            Box(Modifier.fillMaxSize().background(Color.Black.copy(.45f))
+                                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    listOf(ambient.copy(.42f), Color(0xff262a3b).copy(.58f), ambient.copy(.17f)))))
+                        } else if (
                             page == MeloXNowPlayingPage.Lyrics &&
                             MeloXSettingsRuntime.playerBackgroundMode == MeloXPlayerBackgroundMode.AppleLyrics
                         ) {
@@ -1422,7 +1438,7 @@ fun MeloXIOSNowPlayingSharedHost(
                             onHideLandscapeSkyline = { showLandscapeSkyline = false },
                             onLyricsInterfaceHiddenChange = { lyricsInterfaceHidden = it },
                             grabberDragModifier = alternateGrabberDragModifier,
-                            lyricsActive = page == MeloXNowPlayingPage.Lyrics &&
+                            lyricsActive = (page == MeloXNowPlayingPage.Lyrics || (tabletStage && page == MeloXNowPlayingPage.Artwork)) &&
                                 shellFullyExpanded &&
                                 !showLandscapeSkyline,
                             // ★ 常驻重层（歌词/队列）的首帧组合推到展开动画落定之后，见上方 latch 注释。
@@ -1564,8 +1580,10 @@ private fun SharedArtworkDestination(
     // used to overshoot the clamped frame while the inner scale kept moving.
     val headerProgress by headerMotion
 
+    val tabletCover = isLandscape && LocalLunoraViewport.current?.tabletRail == true
     val playbackScale by animateFloatAsState(
-        targetValue = if (MeloXSettingsRuntime.reduceMotion || !MeloXSettingsRuntime.artworkMotionEnabled || state.isPlaying) 1f else 0.74f,
+        targetValue = if (MeloXSettingsRuntime.reduceMotion || !MeloXSettingsRuntime.artworkMotionEnabled || state.isPlaying) 1f
+            else if (tabletCover) .96f else .74f,
         animationSpec = if (state.isPlaying) {
             spring(
                 dampingRatio = 0.70f,
@@ -1722,7 +1740,8 @@ private fun SharedArtworkDestination(
         // ⚠ 横屏封面边长必须与场景层（主布局 + 天际 clip 源尺寸）**同一份**计算 ⇒ 抽到
         //   `meloXLandscapeArtworkSize` 单点维护（平板双栏要在同一公式里扣掉左列控制区）。
         val columns = playerColumns(maxWidth, 20.dp)
-        val landscapeSize = meloXLandscapeArtworkSize(
+        val wideTablet = LocalLunoraViewport.current?.tabletRail == true && maxWidth >= 760.dp && maxHeight >= 460.dp
+        val landscapeSize = if (wideTablet) minOf(columns.primary * .88f, maxHeight * .73f) else meloXLandscapeArtworkSize(
             maxWidth,
             maxHeight,
             twoPane,
@@ -2257,7 +2276,10 @@ private fun SharedArtworkDestination(
                         .then(artworkTransform)
                         .songArtworkDestination(if (record == RecordStyle.Cover) targetRadius
                                     else lerpDp(targetRadius, artworkBoxSize / 2, recordReveal))
-                        .then(artworkClipModifier),
+                        .then(artworkClipModifier)
+                        .then(if (wideTablet && isLandscape) Modifier.border(1.dp, Color.White.copy(.24f),
+                            RoundedCornerShape(if (record == RecordStyle.Cover) layerRadius else artworkBoxSize / 2))
+                            else Modifier),
                 )
             }
         }
