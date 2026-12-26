@@ -1384,31 +1384,43 @@ private fun MeloXIOSLandscapeNowPlayingScene(
             if (com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail == true &&
                 maxWidth >= 760.dp && maxHeight >= 460.dp) {
                 val current = if (page == MeloXNowPlayingPage.Artwork) MeloXNowPlayingPage.Lyrics else page
+                val idle = LocalTabletLyricsIdle.current
+                val eligible = current == MeloXNowPlayingPage.Lyrics && lyricsActive
+                DisposableEffect(idle, eligible) {
+                    idle?.mounted = eligible
+                    onDispose { idle?.mounted = false }
+                }
+                val immersive = eligible && idle?.hidden == true
                 val compactControls = maxHeight < 570.dp
                 val inset = if (compactControls) 8.dp else 24.dp
-                Box(Modifier.align(Alignment.TopStart).padding(top = 8.dp)
-                    .clip(CircleShape).background(Color.White.copy(alpha = .13f))
-                    .clickable(onClick = onDismiss).padding(horizontal = 18.dp).height(48.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text("‹  收起", fontSize = 17.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                androidx.compose.animation.AnimatedVisibility(!immersive, modifier = Modifier.align(Alignment.TopStart),
+                    enter = fadeIn(tween(150)), exit = fadeOut(tween(200))) {
+                    Box(Modifier.padding(top = 8.dp)
+                        .clip(CircleShape).background(Color.White.copy(alpha = .13f))
+                        .clickable(onClick = onDismiss).padding(horizontal = 18.dp).height(48.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text("‹  收起", fontSize = 17.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
                 }
                 Column(Modifier.fillMaxSize().padding(start = columns.primary + columns.gutter,
                     end = inset, top = inset, bottom = inset + 16.dp)) {
-                    Row(Modifier.fillMaxWidth().height(if (compactControls) 64.dp else 84.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MeloXPlaybackTitleMenu(state = state, onOpenQueue = { select(MeloXNowPlayingPage.Queue) },
-                            modifier = Modifier.weight(1f), titleSize = if (compactControls) 23.sp else 29.sp,
-                            titleLineHeight = if (compactControls) 28.sp else 36.sp,
-                            artistSize = 18.sp, artistLineHeight = 24.sp)
-                        MeloXCircleIconButton(onClick = favorite.toggle, modifier = Modifier.size(48.dp)
-                            .dockPart(DockPart.Favorite).semantics { contentDescription = if (favorite.liked == true) "取消收藏" else "收藏" }) {
-                            MeloXAnimatedFavoriteStar(liked = favorite.liked == true, modifier = Modifier.size(24.dp),
-                                color = if (favorite.liked == true) Color(0xffffb680) else Color.White)
-                        }
-                        MeloXCircleIconButton(onClick = onShowActions, modifier = Modifier.size(48.dp)
-                            .playerMoreAnchor().dockPart(DockPart.More).semantics { contentDescription = "更多操作" }) {
-                            MeloXSymbolIcon(MeloXSymbol.Ellipsis, Modifier.size(24.dp), Color.White, iconSize = 21.sp)
+                    TabletLyricsChrome(!immersive, Alignment.Top) {
+                        Row(Modifier.fillMaxWidth().height(if (compactControls) 64.dp else 84.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            MeloXPlaybackTitleMenu(state = state, onOpenQueue = { select(MeloXNowPlayingPage.Queue) },
+                                modifier = Modifier.weight(1f), titleSize = if (compactControls) 23.sp else 29.sp,
+                                titleLineHeight = if (compactControls) 28.sp else 36.sp,
+                                artistSize = 18.sp, artistLineHeight = 24.sp)
+                            MeloXCircleIconButton(onClick = favorite.toggle, modifier = Modifier.size(48.dp)
+                                .dockPart(DockPart.Favorite).semantics { contentDescription = if (favorite.liked == true) "取消收藏" else "收藏" }) {
+                                MeloXAnimatedFavoriteStar(liked = favorite.liked == true, modifier = Modifier.size(24.dp),
+                                    color = if (favorite.liked == true) Color(0xffffb680) else Color.White)
+                            }
+                            MeloXCircleIconButton(onClick = onShowActions, modifier = Modifier.size(48.dp)
+                                .playerMoreAnchor().dockPart(DockPart.More).semantics { contentDescription = "更多操作" }) {
+                                MeloXSymbolIcon(MeloXSymbol.Ellipsis, Modifier.size(24.dp), Color.White, iconSize = 21.sp)
+                            }
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp))) {
@@ -1417,29 +1429,31 @@ private fun MeloXIOSLandscapeNowPlayingScene(
                                 showSongHeader = false, motionAnimating = motionAnimating)
                             MeloXNowPlayingPage.Comments -> PlayerCommentsPanel(state, Modifier.fillMaxSize().imePadding())
                             else -> MeloXIOSLyricsPanel(state, Modifier.fillMaxSize(),
-                                active = lyricsActive, allowAutomaticSkyline = false,
+                                active = lyricsActive, allowAutomaticSkyline = false, isInterfaceHidden = immersive,
                                 edgeFadeTop = 32.dp, edgeFadeBottom = 32.dp, edgeBlurMax = 1.dp,
                                 focusPositionOverride = .45f, shellTransitioning = shellTransitioning)
                         }
                     }
-                    SceneProgressControl(state, onShowQuality, Modifier.fillMaxWidth().dockPart(DockPart.Progress), showTotalTime = true)
-                    SceneTransportControls(state, compact = compactControls)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(when {
-                            state.shuffleEnabled -> "随机"
-                            state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE -> "单曲"
-                            state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ALL -> "循环"
-                            else -> "顺序"
-                        }, Modifier.clip(CircleShape).background(Color.White.copy(.11f))
-                            .clickable { state.cyclePlayMode() }.padding(14.dp), color = Color.White, fontSize = 15.sp)
-                        Box(Modifier.weight(1f)) {
-                            ScenePageSelector(state = state, page = current, compact = false, useVectorGlyphs = true,
-                                onPageSelected = { select(if (it == current) MeloXNowPlayingPage.Lyrics else it) },
-                                modifier = Modifier.then(sharedTransitionScope.npMorphElement("np-selector", animatedVisibilityScope)))
+                    TabletLyricsChrome(!immersive, Alignment.Bottom) {
+                        SceneProgressControl(state, onShowQuality, Modifier.fillMaxWidth().dockPart(DockPart.Progress), showTotalTime = true)
+                        SceneTransportControls(state, compact = compactControls)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(when {
+                                state.shuffleEnabled -> "随机"
+                                state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE -> "单曲"
+                                state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ALL -> "循环"
+                                else -> "顺序"
+                            }, Modifier.clip(CircleShape).background(Color.White.copy(.11f))
+                                .clickable { state.cyclePlayMode() }.padding(14.dp), color = Color.White, fontSize = 15.sp)
+                            Box(Modifier.weight(1f)) {
+                                ScenePageSelector(state = state, page = current, compact = false, useVectorGlyphs = true,
+                                    onPageSelected = { select(if (it == current) MeloXNowPlayingPage.Lyrics else it) },
+                                    modifier = Modifier.then(sharedTransitionScope.npMorphElement("np-selector", animatedVisibilityScope)))
+                            }
+                            Text("${state.clockSpeed}×", Modifier.clip(CircleShape).background(Color.White.copy(.11f))
+                                .semantics { contentDescription = "播放倍速" }
+                                .clickable { state.cycleTabletSpeed() }.padding(14.dp), color = Color.White, fontSize = 15.sp)
                         }
-                        Text("${state.clockSpeed}×", Modifier.clip(CircleShape).background(Color.White.copy(.11f))
-                            .semantics { contentDescription = "播放倍速" }
-                            .clickable { state.cycleTabletSpeed() }.padding(14.dp), color = Color.White, fontSize = 15.sp)
                     }
                 }
                 return@BoxWithConstraints
@@ -2585,3 +2599,22 @@ private fun Modifier.meloXUserActivityPing(
 
 /** 活动脉冲节流窗口（ms）。必须显著小于自动隐藏时长的设置下限（3s）。 */
 private const val MeloXUserActivityPingIntervalMs = 400L
+
+internal class TabletLyricsIdle {
+    var mounted by mutableStateOf(false)
+    var pressed by mutableStateOf(false)
+    var touchGeneration by mutableIntStateOf(0)
+    var hidden by mutableStateOf(false)
+}
+
+internal val LocalTabletLyricsIdle = androidx.compose.runtime.staticCompositionLocalOf<TabletLyricsIdle?> { null }
+
+@Composable
+private fun TabletLyricsChrome(visible: Boolean, edge: Alignment.Vertical, content: @Composable () -> Unit) {
+    val duration = if (MeloXSettingsRuntime.reduceMotion) 0 else 240
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(duration)) + androidx.compose.animation.expandVertically(tween(duration), edge),
+        exit = fadeOut(tween(duration)) + androidx.compose.animation.shrinkVertically(tween(duration), edge),
+    ) { Column { content() } }
+}

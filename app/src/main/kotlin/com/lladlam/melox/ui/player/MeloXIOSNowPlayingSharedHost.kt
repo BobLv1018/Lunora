@@ -26,6 +26,7 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -244,6 +245,7 @@ fun MeloXIOSNowPlayingSharedHost(
     var lyricsInterfaceHidden by remember { mutableStateOf(false) }
     val isLandscape = window.isLandscape
     val tabletStage = isLandscape && LocalLunoraViewport.current?.tabletRail == true
+    val tabletIdle = remember(state.mediaId) { TabletLyricsIdle() }
     // ★ 平板横屏双栏（官方 WindowSizeClass 语义：宽 / 高都「非 Compact」= 宽 ≥ 600dp 且高 ≥ 480dp；
     //   2026-10-24 由写死像素门槛升级为尺寸分级；高度门槛才是手机拦路虎）。
     //   手机 / 竖屏恒 false ⇒ 下面所有新分支不进。
@@ -870,10 +872,35 @@ fun MeloXIOSNowPlayingSharedHost(
         return coords.localToWindow(point).takeIf { it.x.isFinite() && it.y.isFinite() }
     }
 
+    val canIdle = tabletStage && tabletIdle.mounted && shellFullyExpanded &&
+        !transitionInFlight && !orientationBusy && !showLandscapeSkyline &&
+        !showActions && !retainActions && !showQuality && !actionsOverlayVisible &&
+        !state.showOutputPicker && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(tabletIdle, canIdle, tabletIdle.touchGeneration, tabletIdle.pressed) {
+        if (canIdle && tabletIdle.pressed) return@LaunchedEffect
+        tabletIdle.hidden = false
+        if (canIdle) {
+            delay(10_000L)
+            tabletIdle.hidden = true
+        }
+    }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { hostCoordsState.value = it }
+            .then(if (!canIdle) Modifier else Modifier.pointerInput(tabletIdle) {
+                try {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        tabletIdle.pressed = true
+                        while (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }) Unit
+                        tabletIdle.pressed = false
+                        tabletIdle.touchGeneration++
+                    }
+                } finally {
+                    tabletIdle.pressed = false
+                }
+            })
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -1337,6 +1364,7 @@ fun MeloXIOSNowPlayingSharedHost(
                     // unrelated transition must not relocate the full-size controls.
                     LocalDockMotion provides (if (shellSettledByState || suppressOriginSharedTransition) null else dockMotion),
                     LocalPlayerMoreAnchor provides moreAnchor,
+                    LocalTabletLyricsIdle provides tabletIdle,
                     LocalMenuFlight provides actionFlight.asState(),
                     // ⚠⚠ 过渡进行中把**场景内全部控件**（暂停 / 上一首 / 下一首 / 音量条…）
                     //   显式禁用（用户报障「下拉返回的缩小播放器里的按钮还能被点击」）。
@@ -1483,6 +1511,12 @@ fun MeloXIOSNowPlayingSharedHost(
                     closingIntent = closingIntent,
                     usingDock = usingDock,
                 )
+            }
+            // Above both the scene and the independent artwork hit area.
+            if (canIdle && tabletIdle.hidden) {
+                Box(Modifier.fillMaxSize().clickable(
+                    interactionSource = null, indication = null, onClickLabel = "显示播放控制",
+                ) { tabletIdle.touchGeneration++ })
             }
         }
 
