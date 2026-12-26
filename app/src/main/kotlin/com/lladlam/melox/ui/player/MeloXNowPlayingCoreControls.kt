@@ -343,6 +343,7 @@ internal fun SceneProgressControl(
     scrubPreviewState: MeloXScrubPreviewState? = null,
     // ★ 2026-10-25 同步上游 0.7.0：上游新增的开关（USB/音频输出面板里传 false）。
     showQuality: Boolean = true,
+    showTotalTime: Boolean = false,
 ) {
     val displayedDurationMs = if (state.isInTransition && state.incomingDurationMs > 0L) {
         state.incomingDurationMs
@@ -496,7 +497,8 @@ internal fun SceneProgressControl(
             }
 
             Text(
-                text = "−${sceneFormatDuration((displayedDurationMs - shownPosition).coerceAtLeast(0L))}",
+                text = if (showTotalTime) sceneFormatDuration(displayedDurationMs.coerceAtLeast(0L))
+                    else "−${sceneFormatDuration((displayedDurationMs - shownPosition).coerceAtLeast(0L))}",
                 modifier = Modifier.align(Alignment.CenterEnd),
                 color = Color.White.copy(alpha = 0.50f),
                 fontSize = 11.sp,
@@ -719,7 +721,7 @@ private fun localTrackQualityLabel(record: LocalTrackRecord): String {
 }
 
 @Composable
-private fun SceneTransportControls(
+internal fun SceneTransportControls(
     state: MeloXPlaybackUiState,
     compact: Boolean = false,
 ) {

@@ -198,6 +198,14 @@ class MeloXPlaybackUiState internal constructor(private val appContext: Context)
     internal var serviceConnected by mutableStateOf(false)
         private set
     private var controller: MediaController? = null
+
+    internal fun cycleTabletSpeed() {
+        val player = controller ?: return
+        if (!player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) return
+        val current = player.playbackParameters.speed
+        val next = listOf(.75f, 1f, 1.25f, 1.5f, 2f).firstOrNull { it > current + .01f } ?: .75f
+        player.setPlaybackSpeed(next)
+    }
     private val downloadStore by lazy(LazyThreadSafetyMode.NONE) { MeloXDownloadStore.get(appContext) }
     private val sleepTimerHandler = Handler(Looper.getMainLooper())
     private var pendingMediaClearRunnable: Runnable? = null

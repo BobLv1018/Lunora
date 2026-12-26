@@ -60,20 +60,25 @@ internal fun ServiceButton(icon: MeloXSymbol, label: String, origin: String? = n
 @Composable
 private fun CloudMenu(open: () -> Unit) {
     val launch = LocalWelcomeAvatar.current
+    val tablet = com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail == true
     var bounds by remember { mutableStateOf<Rect?>(null) }
     DisposableEffect(launch) {
         onDispose {
             if (launch?.menuDestination == bounds) launch?.menuDestination = null
+            if (launch?.destination == bounds) launch?.destination = null
         }
     }
     Box(Modifier.onGloballyPositioned {
         if (launch?.visible == true) {
             bounds = it.boundsInWindow().takeUnless(Rect::isEmpty)
-            launch.menuDestination = bounds
+            if (tablet) launch.destination = bounds else launch.menuDestination = bounds
         }
     }) {
-        val tablet = com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail == true
-        ServiceButton(if (tablet) MeloXSymbol.Person else MeloXSymbol.Ellipsis, "打开侧栏", action = open)
+        if (tablet) Box(Modifier.size(44.dp).graphicsLayer { alpha = if (launch?.visible == true) 0f else 1f }
+            .clip(CircleShape).semantics { contentDescription = "打开侧栏" }
+            .clickable(role = Role.Button, onClick = open)) {
+            WelcomeAvatar(launch?.profile, large = false)
+        } else ServiceButton(MeloXSymbol.Ellipsis, "打开侧栏", action = open)
     }
 }
 
