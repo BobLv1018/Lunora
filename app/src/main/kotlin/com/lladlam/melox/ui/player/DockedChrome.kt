@@ -178,6 +178,7 @@ internal fun DockedChrome(
     transition: Transition<Boolean>, shared: SharedTransitionScope,
     playerProgress: State<Float>,
     hitRect: MutableState<Rect?>, modifier: Modifier, netease: NeteaseAccountProfile? = null,
+    playerOnly: Boolean = false,
 ) {
     // The shared exit must keep its original bounds until the reverse trip completes.
     val tabHaptic = meloXHaptic()
@@ -227,7 +228,7 @@ internal fun DockedChrome(
         // Some legacy tablet shells draw a gesture handle above the three-button navbar.
         val handleSpace = if (!short && android.os.Build.VERSION.SDK_INT <= 28 &&
             com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.singlePageTablet == true) 26.dp else 0.dp
-        val tabsHeight = if (short) 50.dp else 60.dp
+        val tabsHeight = if (playerOnly) 0.dp else if (short) 50.dp else 60.dp
         val panelHeight = minOf(maxHeight * .64f, 470.dp)
         // Keep the expanded geometry while its queue is open. Only the card reads
         // the per-frame progress. The parent switches glass at the flat endpoint.
@@ -242,7 +243,8 @@ internal fun DockedChrome(
             // Do not clip this Box: artwork still flies to the full-screen player.
             if (separate < 1f) DockGlass(Modifier.matchParentSize().then(backdrop)
                 .graphicsLayer { alpha = 1f - separate }, dockShape, background, dark, 14.dp, sample = separate < .5f)
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().then(if (playerOnly) Modifier.stableNavigationBarsPadding(horizontal = false)
+                .padding(bottom = handleSpace) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (hasMedia && !panel.isSheet) {
                     Box(Modifier.fillMaxWidth().heightIn(min = if (short) 46.dp else 54.dp)) {
                         transition.AnimatedVisibility(
@@ -254,7 +256,7 @@ internal fun DockedChrome(
                         }
                     }
                 }
-                Box(Modifier.fillMaxWidth().then(backdrop)) {
+                if (!playerOnly) Box(Modifier.fillMaxWidth().then(backdrop)) {
                     if (separate < 1f) Box(Modifier.fillMaxWidth().height(.6.dp)
                         .background(ink.copy(alpha = (if (dark) .16f else .12f) * (1f - separate))))
                     if (separate > 0f) {
@@ -556,6 +558,7 @@ private fun DockPlayer(
     val liked = favorite.liked == true
     val heart = if (liked) Color(0xffff4563) else ink
     val heartLabel = if (liked) "取消收藏" else "收藏"
+    val tabletDock = com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail == true
     val duration = state.durationMs
     Box(Modifier.fillMaxWidth()
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -590,7 +593,7 @@ private fun DockPlayer(
             )
             Spacer(Modifier.width(12.dp + 4.dp * progress))
             val reveal = dockReveal(progress, .22f, .58f)
-            Column(Modifier.weight(1f).padding(end = 111.dp - 67.dp * reveal)) {
+            Column(Modifier.weight(1f).padding(end = if (tabletDock) 308.dp - 264.dp * reveal else 111.dp - 67.dp * reveal)) {
                 // Separate the two baselines. A single shared box would paint
                 // the compact inline caption across both full-size lines.
                 val atRest by remember(playerProgress) { derivedStateOf { playerProgress.value < .005f } }
@@ -660,31 +663,49 @@ private fun DockPlayer(
         // One instance per button in both card sizes. A reversal only changes
         // coordinates, never the shared key, playback action or pressed state.
         @Composable fun button(part: DockPart, index: Int): Modifier {
-            val side = 37.dp + 7.dp * progress
+            val side = if (tabletDock) 44.dp else 37.dp + 7.dp * progress
             return Modifier.layout { measurable, constraints ->
                 val width = constraints.maxWidth
                 val height = constraints.maxHeight
                 val child = measurable.measure(constraints)
-                val x = dockActionLeft(width.toDp(), index, progress)
-                val y = layout.height - side - (if (short) 4.5.dp + 2.5.dp * progress else 8.5.dp + 5.5.dp * progress)
+                val x = if (tabletDock) {
+                    val origin = width.toDp() - 308.dp + 50.dp * index
+                    origin + (dockActionLeft(width.toDp(), index, 1f) - origin) * dockReveal(progress, .25f, .85f)
+                } else dockActionLeft(width.toDp(), index, progress)
+                val y = layout.height - side - (if (short) 4.5.dp + 2.5.dp * progress else 8.5.dp + 5.5.dp * progress) +
+                    (if (tabletDock) 3.5.dp * (1f - progress) else 0.dp)
                 layout(width, height) { child.placeRelative(x.roundToPx(), y.roundToPx()) }
             }.dockPart(part, motion).size(side)
-                .graphicsLayer { alpha = if (index % 2 == 1) details else 1f }
+                .graphicsLayer { alpha = if (!tabletDock && index % 2 == 1) details else 1f }
         }
         DockAction(MeloXSymbol.Heart, heartLabel, heart, filled = liked,
             modifier = button(DockPart.Favorite, 0), onClick = favorite.toggle)
-        if (motion != null && details == 0f) {
+        if (tabletDock && progress == 0f) {
+            Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp)) {
+                val ratio = (state.positionMs.toFloat() / duration.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                drawRect(ink.copy(alpha = .12f))
+                drawRect(heart, size = size.copy(width = size.width * ratio))
+            }
+        }
+        if (!tabletDock && motion != null && details == 0f) {
             Spacer(button(DockPart.Previous, 1))
             Spacer(button(DockPart.Next, 3))
         }
-        if (details > 0f) DockAction(MeloXSymbol.Previous, "上一曲", ink,
+        if (tabletDock || details > 0f) DockAction(MeloXSymbol.Previous, "上一曲", ink,
             modifier = button(DockPart.Previous, 1), onClick = state::previousFromMiniPlayer)
         DockAction(play, playLabel, ink, filled = true, ring = progress,
             modifier = button(DockPart.Play, 2), onClick = state::togglePlayPause)
-        if (details > 0f) DockAction(MeloXSymbol.Next, "下一曲", ink,
+        if (tabletDock || details > 0f) DockAction(MeloXSymbol.Next, "下一曲", ink,
             modifier = button(DockPart.Next, 3), onClick = state::nextFromMiniPlayer)
         DockAction(MeloXSymbol.Queue, "播放队列", ink,
             modifier = button(DockPart.Queue, 4), onClick = queue)
+        if (tabletDock && progress == 0f) {
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(48.dp)
+                .clip(CircleShape).semantics { contentDescription = "展开全屏播放器" }
+                .clickable(role = Role.Button, onClick = openPlayer), contentAlignment = Alignment.Center) {
+                MeloXSymbolIcon(MeloXSymbol.ArrowUp, Modifier.size(24.dp), ink)
+            }
+        }
     }
 }
 

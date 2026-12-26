@@ -736,7 +736,7 @@ fun MeloXApp(
     val showMiniPlayer = (selectedTab != AppTab.Swipe || heartTab) && playbackState.hasMedia
     // Shared bounds can draw above the drawer even after the parent layer fades out.
     val drawerCoversChrome by remember(drawerReveal) { derivedStateOf { drawerReveal.value >= .999f } }
-    val dockPlayer = docked && !listDetailMode && !tabletRail && showMiniPlayer
+    val dockPlayer = (tabletRail || docked) && !listDetailMode && showMiniPlayer
     if (!showMiniPlayer || drawerCoversChrome) SideEffect { miniPlayerHitRect.value = null }
     // ⚠⚠⚠ 2026-10-06：`expansionProgress`（内容层进度）的**动画目标值**镜像 ——
     //   「本次推进的**目标方向**是打开吗」。**必须在 `animateTo / seekTo` 之前同步写**。
@@ -2034,7 +2034,7 @@ fun MeloXApp(
                     selectedTab = selectedTab,
                     source = selectedSource,
                     onSelect = selectRootTab,
-                    hasMedia = showMiniPlayer,
+                    hasMedia = showMiniPlayer && !tabletRail,
                     minimized = selectedTab != AppTab.Swipe && tabBarMinimized,
                     visibleRootTabs = if (tabletRail || (docked && chromeSplit))
                         com.lladlam.melox.ui.tablet.rememberTabletTabs(visibleRootTabs, selectedTab)
@@ -2108,6 +2108,16 @@ fun MeloXApp(
                         }
                     },
                 )
+                if (tabletRail && showMiniPlayer) {
+                    com.lladlam.melox.ui.player.DockedChrome(
+                        state = playbackState, selected = selectedTab, tabs = visibleRootTabs,
+                        onSelect = selectRootTab, dark = systemDark, hasMedia = true,
+                        fullPlayer = fullPlayerVisible, openPlayer = openPlayerFromMiniPlayer,
+                        transition = playerTransition, shared = sharedScope, playerProgress = dockProgress,
+                        hitRect = miniPlayerHitRect, modifier = Modifier.fillMaxSize().padding(start = 88.dp),
+                        playerOnly = true,
+                    )
+                }
                 }
                 }
             }
@@ -3523,6 +3533,7 @@ internal fun MeloXVerticalNavigation(
     compactProgress: Float = 0f,
     reserveMiniSlot: Boolean = false,
 ) {
+    val tablet = LocalLunoraViewport.current?.tabletRail == true
     Box(modifier.fillMaxWidth().animateContentSize().padding(horizontal = 4.dp, vertical = 8.dp)) {
         Box(
             Modifier.fillMaxWidth()
@@ -3556,22 +3567,28 @@ internal fun MeloXVerticalNavigation(
                 Column(Modifier.fillMaxWidth().navigationRailLens(
                     count = shown.size + if (reserved) 1 else 0,
                     selected = shown.indexOf(selectedTab) + if (reserved && selectedTab == AppTab.Search) 1 else 0,
-                    rowHeight = 56.dp, ink = MaterialTheme.colorScheme.onSurface, accent = meloXAccent(),
+                    rowHeight = if (tablet) 62.dp else 56.dp, ink = MaterialTheme.colorScheme.onSurface, accent = meloXAccent(),
                     dragTo = if (!compact && canDrag) ({ index -> onSelect(shown[index]) }) else null,
                 )) {
                 shown.forEach { tab ->
                     if (tab == AppTab.Search && reserved) Spacer(Modifier.height(56.dp))
                     val active = tab == selectedTab
                     val color = if (active) meloXAccent() else MaterialTheme.colorScheme.onSurface
+                    val groupStart = tablet && (tab == AppTab.Library || tab == AppTab.Settings) && tab != shown.first()
                     Column(
-                        Modifier.fillMaxWidth().height(56.dp)
+                        Modifier.fillMaxWidth().height(if (tablet) 62.dp else 56.dp)
+                            .then(if (tablet) Modifier.padding(horizontal = 3.dp)
+                                .padding(top = if (groupStart) 11.dp else 4.dp, bottom = 3.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(21.dp))
+                                .background(if (active) color.copy(alpha = .15f) else Color.Transparent)
+                                else Modifier)
                             .semantics { selected = active }
                             .clickable(role = Role.Tab, onClick = { onSelect(tab) }),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         RootGlyphIcon(tab.rootGlyph(), Modifier.size(24.dp), color, selected = active)
-                        Text(tab.titleFor(source), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = color)
+                        Text(tab.titleFor(source), fontSize = if (tablet) 12.sp else 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = color)
                     }
                 }
                 }

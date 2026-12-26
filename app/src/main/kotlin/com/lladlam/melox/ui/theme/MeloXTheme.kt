@@ -185,9 +185,16 @@ fun MeloXTheme(
             scheme.copy(primary = primary, onPrimary = if (primary.luminance() > .179f) Color.Black else Color.White)
         }
     }
+    val tabletWindow = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
     SideEffect {
         com.lladlam.melox.ui.glass.GlassAppearance.dark = darkTheme
         context.findActivity()?.window?.let { window ->
+            if (tabletWindow && Build.VERSION.SDK_INT in 26..34) {
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = if (Build.VERSION.SDK_INT < 29)
+                    (if (darkTheme) 0xff141416.toInt() else 0xfff8f8fa.toInt())
+                    else android.graphics.Color.TRANSPARENT
+            }
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme

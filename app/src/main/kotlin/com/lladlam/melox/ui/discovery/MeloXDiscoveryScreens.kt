@@ -1687,10 +1687,11 @@ internal fun ListeningHeader(account: @Composable () -> Unit) {
 internal fun ListeningPlaylists(values: List<DiscoveryCollection>, shared: SharedTransitionScope?,
     selected: String?, open: (DiscoveryCollection) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
+        val tablet = com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail == true
         Text("推荐歌单", Modifier.padding(start = 27.dp, top = 4.dp, bottom = 12.dp),
-            fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            fontSize = if (tablet) 22.sp else 18.sp, fontWeight = if (tablet) FontWeight.Bold else FontWeight.SemiBold)
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val side = minOf(232.dp, (maxWidth - 48.dp) / 2)
+            val side = minOf(if (tablet) 176.dp else 232.dp, (maxWidth - 48.dp) / 2)
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 itemsIndexed(values, key = { _, item -> item.key }) { _, tile ->
                     DiscoveryCardVisibility(tile, selected, Modifier.size(side)) {

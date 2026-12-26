@@ -328,6 +328,11 @@ internal fun MeloXListDetailLayout(
                 (if (hasMiniPlayer && mini.right == right && mini.isSideRail) 80.dp else 0.dp)
         }
         val leftSide = if (viewport?.tabletRail == true) 88.dp else sideClearance(false)
+        val safeBottom = if (viewport?.tabletRail == true) with(density) { stableBottomSpace().toDp() } else 0.dp
+        val dockSpace = safeBottom + if (viewport?.tabletRail == true && hasMiniPlayer)
+            (if (size.height / density.density < 500f) 48.dp else 56.dp) +
+                (if (android.os.Build.VERSION.SDK_INT <= 28 && size.height / density.density >= 500f) 26.dp else 0.dp)
+            else 0.dp
         val rightSide = sideClearance(true)
         val detailContentSize = with(density) {
             IntSize(
@@ -339,14 +344,14 @@ internal fun MeloXListDetailLayout(
             modifier = Modifier.fillMaxSize(),
             content = {
                 Box(
-                    Modifier.fillMaxSize().clipToBounds().padding(top = leftTop).absolutePadding(left = leftSide).then(primaryModifier).then(
+                    Modifier.fillMaxSize().padding(bottom = dockSpace).clipToBounds().padding(top = leftTop).absolutePadding(left = leftSide).then(primaryModifier).then(
                         if (!split && state.pages.isNotEmpty()) Modifier.clearAndSetSemantics { } else Modifier,
                     ),
                 ) {
                     CompositionLocalProvider(
                         LocalDetailPaneState provides state,
                         LocalMeloXListDetail provides split,
-                        LocalMeloXPaneSize provides IntSize((leftWidth - with(density) { leftSide.roundToPx() }).coerceAtLeast(0), (size.height - with(density) { leftTop.roundToPx() }).coerceAtLeast(0)),
+                        LocalMeloXPaneSize provides IntSize((leftWidth - with(density) { leftSide.roundToPx() }).coerceAtLeast(0), (size.height - with(density) { (leftTop + dockSpace).roundToPx() }).coerceAtLeast(0)),
                     ) { content() }
                 }
                 Box(Modifier.fillMaxSize().clipToBounds().padding(top = rightTop).absolutePadding(right = rightSide)) {

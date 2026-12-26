@@ -71,7 +71,10 @@ private fun CloudMenu(open: () -> Unit) {
             bounds = it.boundsInWindow().takeUnless(Rect::isEmpty)
             launch.menuDestination = bounds
         }
-    }) { ServiceButton(MeloXSymbol.Ellipsis, "打开侧栏", action = open) }
+    }) {
+        val tablet = com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail == true
+        ServiceButton(if (tablet) MeloXSymbol.Person else MeloXSymbol.Ellipsis, "打开侧栏", action = open)
+    }
 }
 
 @Composable
@@ -80,7 +83,8 @@ private fun Channels(
 ) {
     val ink = MaterialTheme.colorScheme.onBackground
     Row(Modifier.fillMaxWidth().padding(horizontal = if (cloud) 6.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (cloud) CloudMenu { go("Drawer") }
+        val tablet = com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail == true
+        if (cloud && !tablet) CloudMenu { go("Drawer") }
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             labels.forEach { name ->
                 val current = name == selected
@@ -107,6 +111,12 @@ private fun Channels(
                         .graphicsLayer { scaleX = emphasis; alpha = emphasis }.background(ink, CircleShape))
                 }
             }
+        }
+        if (cloud && tablet) {
+            ServiceButton(MeloXSymbol.Microphone, "听歌识曲", "service_header_Recognition") { go("Recognition") }
+            Spacer(Modifier.width(12.dp))
+            CloudMenu { go("Drawer") }
+            Spacer(Modifier.width(14.dp))
         }
         if (cloud && showSearch) ServiceButton(MeloXSymbol.Search, "搜索音乐", HomeSearchOrigin) { go("Search") }
     }
@@ -292,12 +302,13 @@ internal fun ServiceHomePage(
         request.value = null
     }
     val active = page.takeIf { it in labels } ?: "推荐"
+    val tabletHeader = com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail == true
     val channelStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(
-            if (cloud) Color(0xffc4a741).copy(alpha = .26f) else Color.Transparent, Color.Transparent)))
-            .padding(top = status + 6.dp)) {
+            if (cloud && !tabletHeader) Color(0xffc4a741).copy(alpha = .26f) else Color.Transparent, Color.Transparent)))
+            .padding(top = status + if (tabletHeader) 12.dp else 6.dp)) {
             if (!cloud) QqSearch(showSearch, go, account)
             if (cloud || !showSearch || active != "推荐") {
                 currentGreeting().festival?.let { event ->

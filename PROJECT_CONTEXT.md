@@ -1,5 +1,7 @@
 # Lunora 项目地图
 
+平板导航与播放器分开布局。左侧导航复用竖向玻璃组件，底部使用 DockedChrome 的 playerOnly 模式。调整高度时同步检查 MeloXListDetailLayout 的内容留白。
+
 平板默认整窗单页，左侧导航由 `tabletRail` 独立控制，详情页与播放器遵循 `LunoraViewport.singlePageTablet`。布局基于实际窗口与设备最小宽度，区分 Android 多窗口和物理铰链，不按具体机型硬编码。详见 [多端说明](docs/multi-device.md)。
 
 Lunora 是基于 MeloX 演进的 Android 播放器。业务代码保留 `com.lladlam.melox` 命名空间，应用 ID 由构建参数指定。发行、归属和许可证见 README 与 LICENSE。

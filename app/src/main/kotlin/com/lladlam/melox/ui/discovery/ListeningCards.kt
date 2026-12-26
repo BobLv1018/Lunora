@@ -28,6 +28,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.animation.core.tween
@@ -49,11 +51,12 @@ internal val LocalListeningTint = compositionLocalOf<MutableState<Color>?> { nul
 @Composable
 internal fun ListeningSurface(content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme.background
+    val tablet = com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail == true
     val tint = remember(base) { mutableStateOf(base) }
     val wash = animateColorAsState(tint.value, tween(if (MeloXSettingsRuntime.reduceMotion) 0 else 350), label = "listening wash")
     CompositionLocalProvider(LocalListeningTint provides tint) {
         Box(Modifier.fillMaxSize().drawBehind {
-            val color = wash.value
+            val color = if (tablet) base else wash.value
             drawRect(Brush.verticalGradient(0f to lerp(base, color, .16f),
                 .32f to lerp(base, color, .46f), .68f to lerp(base, color, .35f), 1f to base))
         }) {
@@ -76,6 +79,8 @@ internal fun ListeningPlaceholder() {
 internal fun ListeningCards(values: List<DiscoveryTrack>) {
     val tracks = remember(values) { values.distinctBy { it.key } }
     if (tracks.isEmpty()) return
+    val viewport = com.lladlam.melox.ui.layout.LocalLunoraViewport.current
+    val tablet = viewport?.tabletRail == true
     val pager = rememberPagerState(initialPage = if (tracks.size >= 3) 1 else 0) { tracks.size }
     val wash = LocalListeningTint.current
     val focus = tracks[pager.currentPage.coerceIn(tracks.indices)]
@@ -86,12 +91,19 @@ internal fun ListeningCards(values: List<DiscoveryTrack>) {
     val context = LocalContext.current
     val reduced = MeloXSettingsRuntime.reduceMotion
     Column {
-        Text("猜你想听", Modifier.padding(start = 27.dp, bottom = 22.dp), fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val width = minOf(maxWidth * .836f, 358.dp)
+        Text("猜你想听", Modifier.padding(start = 27.dp, bottom = if (tablet) 12.dp else 22.dp),
+            fontSize = if (tablet) 22.sp else 18.sp,
+            fontWeight = if (tablet) FontWeight.Bold else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (tablet) 20.dp else 0.dp)) {
+            val width = if (tablet) ((viewport!!.height * .31f).coerceIn(228f, 310f)).dp else minOf(maxWidth * .836f, 358.dp)
             HorizontalPager(pager, contentPadding = PaddingValues(horizontal = (maxWidth-width)/2),
-                pageSpacing = 4.dp, key = { tracks[it].key }) { i ->
+                modifier = if (!tablet) Modifier else Modifier.drawWithContent {
+                    drawContent()
+                    val edge = (42.dp.toPx() / size.width.coerceAtLeast(1f)).coerceAtMost(.25f)
+                    drawRect(Brush.horizontalGradient(0f to base, edge to base.copy(alpha = 0f),
+                        1f-edge to base.copy(alpha = 0f), 1f to base))
+                },
+                pageSpacing = if (tablet) 14.dp else 4.dp, key = { tracks[it].key }) { i ->
                 val track = tracks[i]
                 val song = remember(track) { track.toSearchSong() }
                 val id = androidx.compose.runtime.saveable.rememberSaveable(track.key) { "listen-" + java.util.UUID.randomUUID() }
@@ -99,7 +111,8 @@ internal fun ListeningCards(values: List<DiscoveryTrack>) {
                 val color = if (focus.key == track.key) focusColor
                     else rememberAlbumBackdropColors("listen-" + track.key, song.artworkUrl)?.accent
                 val tint by animateColorAsState(color ?: MaterialTheme.colorScheme.surfaceVariant, label = "cover tint")
-                val ink = artworkContentColor(tint)
+                val surface = if (tablet) lerp(base, tint, .12f) else tint
+                val ink = artworkContentColor(surface)
                 Box(Modifier.fillMaxWidth().graphicsLayer {
                     val distance = abs(pager.currentPage - i + pager.currentPageOffsetFraction).coerceAtMost(1f)
                     val offset = (pager.currentPage - i + pager.currentPageOffsetFraction).coerceIn(-1f,1f)
@@ -108,24 +121,33 @@ internal fun ListeningCards(values: List<DiscoveryTrack>) {
                     rotationY = if (reduced) 0f else -offset * 24f
                     cameraDistance = 10 * density
                 }) {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(tint)
-                        .clickable(onClick = play).padding(14.dp)) {
+                    val shape = RoundedCornerShape(if (tablet) 23.dp else 26.dp)
+                    Column(Modifier.fillMaxWidth().clip(shape).background(surface)
+                        .then(if (tablet) Modifier.border(1.dp, ink.copy(.09f), shape) else Modifier)
+                        .clickable(onClick = play).padding(if (tablet) 7.dp else 14.dp)) {
                         MeloXSongOriginContainer(id, 18.dp, Color.Transparent, Modifier.fillMaxWidth().aspectRatio(1f)) { cover ->
                             HomeArtwork(song.artworkUrl, null, contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().then(cover)
                                     .clip(RoundedCornerShape(18.dp)).background(ink.copy(.08f)))
                         }
-                        Text(song.artists, Modifier.padding(top = 10.dp), color = ink.copy(.8f), fontSize = 13.sp, lineHeight = 18.sp,
+                        val byline = if (tablet && song.album.isNotBlank() && song.album != song.name)
+                            song.artists + " · " + song.album else song.artists
+                        Text(byline, Modifier.padding(top = if (tablet) 7.dp else 10.dp, start = if (tablet) 5.dp else 0.dp),
+                            color = ink.copy(if (tablet) .70f else .8f), fontSize = if (tablet) 15.sp else 13.sp, lineHeight = if (tablet) 20.sp else 18.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(song.name, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 28.sp,
+                        Text(song.name, Modifier.padding(start = if (tablet) 5.dp else 0.dp), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 28.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(song.album.ifBlank { "为你推荐" }, Modifier.padding(top = 26.dp, bottom = 8.dp),
+                        if (!tablet) Text(song.album.ifBlank { "为你推荐" }, Modifier.padding(top = 26.dp, bottom = 8.dp),
                             color = ink.copy(.74f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val seconds = song.durationMs / 1000
                             val time = if (seconds > 0) " · %d:%02d".format(seconds / 60, seconds % 60) else ""
-                            Button(onClick = play, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
+                            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                            val pressed by interaction.collectIsPressedAsState()
+                            Button(onClick = play, interactionSource = interaction,
+                                modifier = Modifier.weight(1f).heightIn(min = if (tablet) 56.dp else 48.dp),
+                                contentPadding = if (tablet) PaddingValues(horizontal = 14.dp) else ButtonDefaults.ContentPadding,
+                                colors = ButtonDefaults.buttonColors(containerColor = if (tablet && pressed) Color(0xffd6dfec) else Color.White, contentColor = Color.Black)) {
                                 Canvas(Modifier.size(14.dp)) {
                                     val path = Path().apply {
                                         moveTo(size.width*.2f, size.height*.1f)
@@ -136,7 +158,11 @@ internal fun ListeningCards(values: List<DiscoveryTrack>) {
                                     drawPath(path, Color.Black, style = Stroke(1.3.dp.toPx(), join = StrokeJoin.Round))
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                Text("播放$time", fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(if (tablet) "播放" else "播放$time", fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                if (tablet && time.isNotEmpty()) {
+                                    Spacer(Modifier.weight(1f))
+                                    Text(time.substringAfter(" · "), fontSize = 14.sp, color = Color.Black.copy(.68f))
+                                }
                             }
                             Spacer(Modifier.width(9.dp))
                             TrackOptions(song, ink)
