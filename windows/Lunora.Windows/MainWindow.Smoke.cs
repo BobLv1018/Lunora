@@ -1,6 +1,7 @@
 #if LUNORA_SMOKE
 using Lunora.Core;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Graphics.Imaging;
@@ -42,7 +43,8 @@ public sealed partial class MainWindow
             if (!ready || tracks.Count > 0) throw new InvalidOperationException("Expected an empty test library.");
             ThemeChoice.SelectedIndex = 1;
             await catalogLoad;
-            await Snapshot("home", 1152, 776);
+            await Snapshot("home", 1250, 820);
+            await Snapshot("compact", 840, 706);
             ThemeChoice.SelectedIndex = 2;
             SiteChoice.SelectedIndex = 1;
             await catalogLoad;
@@ -67,6 +69,13 @@ public sealed partial class MainWindow
             ThemeChoice.SelectedIndex = 1;
             Navigate("Accounts");
             await Snapshot("accounts", 1120, 760);
+            using (var sample = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Assets", "Moon.png")))
+            using (var input = sample.AsRandomAccessStream())
+            {
+                bool sampled = false;
+                await ReadColor(input, _ => sampled = true);
+                if (!sampled || input.Position != 0) throw new InvalidOperationException("Artwork sampling failed.");
+            }
             await CheckAccounts();
             await CheckPrivateLibrary();
             Navigate("Library");
@@ -78,8 +87,8 @@ public sealed partial class MainWindow
             if (section != "Library") throw new InvalidOperationException("Navigation history failed.");
             Navigate("Home");
             await Snapshot("narrow", 520, 680);
-            if (Search.ActualWidth < 200 || SearchRow.Content == null)
-                throw new InvalidOperationException("Narrow search is clipped.");
+            if (Search.ActualWidth < 200 || SearchRow.Content == null || Dock.ActualHeight > 118)
+                throw new InvalidOperationException("Narrow navigation or player is clipped.");
 
             // WAV container with no samples. Exercise the picker-independent import path without audio.
             var fixtures = Directory.CreateDirectory(Path.Combine(Output, "fixtures")).FullName;
@@ -96,17 +105,36 @@ public sealed partial class MainWindow
             await ReloadTracks();
             Navigate("Library");
             await Snapshot("tracks", 1120, 724);
+            TileMode.IsChecked = true;
+            Refresh();
+            await Snapshot("tiles", 1190, 788);
+            if (TrackTiles.Items.Count != mock.Length || player.Playing)
+                throw new InvalidOperationException("Grid view changed library or playback.");
+            TileMode.IsChecked = false;
+            Refresh();
             ToggleFavorite(mock[0]);
             Navigate("Favorites");
             if (visible.Length != 1) throw new InvalidOperationException("Favorite view failed.");
             player.Queue.Replace(mock.Select(m => m.Path), mock[0].Path);
             File.WriteAllText(Path.ChangeExtension(mock[0].Path, ".lrc"), "[00:01]测试 1\n[00:03]测试 2");
             UpdateCurrent();
+            Navigate("Home");
+            await catalogLoad;
+            ShowQueuePeek(true);
+            await Snapshot("peek", 1180, 780);
+            if (PeekTracks.Items.Count != mock.Length || (PeekTracks.SelectedItem as Track)?.Path != mock[0].Path)
+                throw new InvalidOperationException("Queue preview lost the current item.");
+            Back();
+            if (QueuePeek.Visibility == Visibility.Visible || section != "Home") throw new InvalidOperationException("Dismissal changed page.");
             Navigate("Queue");
             await Snapshot("queue", 780, 610);
             Navigate("Now");
             await Snapshot("now", 1080, 720);
-            if (lyrics.Count != 2 || SearchRow.Content != null) throw new InvalidOperationException("Lyrics or search layout failed.");
+            await Snapshot("narrow-now", 520, 675);
+            if (AlbumPanel.Visibility != Visibility.Collapsed || Grid.GetColumnSpan(LyricsPanel) != 2)
+                throw new InvalidOperationException("Narrow lyrics did not expand.");
+            await Snapshot("wide-now", 1240, 815);
+            if (lyrics.Count != 2 || SearchRow.Content != null || AlbumPanel.Visibility != Visibility.Visible) throw new InvalidOperationException("Lyrics or search layout failed.");
             query = "02";
             Navigate("Search");
             if (visible.Length != 1 || visible[0] != mock[1]) throw new InvalidOperationException("Search failed.");
@@ -214,9 +242,12 @@ public sealed partial class MainWindow
     private async Task Snapshot(string name, int width, int height)
     {
         double scale = Root.XamlRoot.RasterizationScale;
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter &&
+            presenter.State != Microsoft.UI.Windowing.OverlappedPresenterState.Restored)
+            presenter.Restore(false);
         AppWindow.ResizeClient(new((int)(width * scale), (int)(height * scale)));
         await Task.Delay(name is "home" or "qq" or "charts" or "results" ? 2700 : 600);
-        File.AppendAllText(Report, $"{name} {Root.ActualWidth} x {Root.ActualHeight} {Root.ActualTheme} {Navigation.DisplayMode}" +
+        File.AppendAllText(Report, $"{name} {Root.ActualWidth} x {Root.ActualHeight} {Root.ActualTheme} {Navigation.DisplayMode} dock {Dock.ActualHeight}" +
             (Home.Visibility == Visibility.Visible ? $" catalog items {Home.ResultCount}" : "") + "\n");
         var render = new RenderTargetBitmap();
         await render.RenderAsync(Root, (int)(width / scale), (int)(Root.ActualHeight / scale));

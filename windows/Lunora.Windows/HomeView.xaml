@@ -3,24 +3,74 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
+        <DataTemplate x:Key="SpotTrack">
+            <Button Style="{StaticResource TileAction}" VerticalAlignment="Center" Click="OpenSong" AutomationProperties.Name="{Binding Title}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <Grid Width="42" Height="42" CornerRadius="7" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                        <Image Source="ms-appx:///Assets/Moon.png" Stretch="UniformToFill"/>
+                        <Image Source="{Binding Cover}" Stretch="UniformToFill"/>
+                    </Grid>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                        <TextBlock FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Artist}" Style="{StaticResource Caption}"/>
+                    </StackPanel>
+                    <Grid Grid.Column="2" Width="27" Height="27" VerticalAlignment="Center">
+                        <Ellipse Fill="{ThemeResource SelectedSurface}"/>
+                        <FontIcon Glyph="&#xE768;" FontSize="12"/>
+                    </Grid>
+                </Grid>
+            </Button>
+        </DataTemplate>
+        <DataTemplate x:Key="AlbumTile">
+            <Button Click="OpenSong" Style="{StaticResource TileAction}" Padding="0" VerticalAlignment="Top"
+                    AutomationProperties.Name="{Binding Title}" ToolTipService.ToolTip="{Binding Title}">
+                <StackPanel Spacing="6">
+                    <Grid x:Name="Jacket" Background="{ThemeResource ControlFillColorSecondaryBrush}" CornerRadius="10" Height="140">
+                        <Image Source="ms-appx:///Assets/Moon.png" Stretch="UniformToFill"/>
+                        <Image Source="{Binding Cover}" Stretch="UniformToFill"/>
+                        <Border BorderThickness="1" BorderBrush="{ThemeResource Contour}" CornerRadius="10"/>
+                        <Border VerticalAlignment="Bottom" Height="52">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint=".5,0" EndPoint=".5,1">
+                                    <GradientStop Color="#000C0C20"/><GradientStop Offset="1" Color="#97090A1F"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="10,0,0,8">
+                            <FontIcon Glyph="&#xE8D6;" FontSize="12" Foreground="#F8FFFFFF"/>
+                            <TextBlock x:Name="Stamp" FontSize="12" Foreground="White" FontWeight="SemiBold"/>
+                        </StackPanel>
+                        <Grid x:Name="Cue" Opacity="0" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,9,9" Width="36" Height="36">
+                            <Grid.OpacityTransition><ScalarTransition Duration="0:0:0.14"/></Grid.OpacityTransition>
+                            <Ellipse Fill="#F5FFFFFF"/>
+                            <FontIcon x:Name="CueIcon" Glyph="&#xE768;" FontSize="15" Foreground="#25202E"/>
+                        </Grid>
+                    </Grid>
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="Byline" Text="{Binding Artist}" Style="{StaticResource Caption}" Margin="0,-4,0,0"/>
+                </StackPanel>
+            </Button>
+        </DataTemplate>
         <DataTemplate x:Key="OnlineRow">
-            <Grid ColumnDefinitions="26,46,*,Auto,Auto,Auto" ColumnSpacing="12" Padding="0,7">
-                <TextBlock VerticalAlignment="Center" Text="{Binding Rank}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           HorizontalAlignment="Center" FontWeight="SemiBold"/>
+            <Grid ColumnDefinitions="26,46,*,Auto,Auto,Auto,Auto" ColumnSpacing="10" Padding="0,7" SizeChanged="ArrangeSong" DataContextChanged="SongDataChanged">
+                <Grid Width="24" Height="24" CornerRadius="7" VerticalAlignment="Center" DataContextChanged="RankChanged">
+                    <TextBlock Text="{Binding Rank}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13"/>
+                </Grid>
                 <Grid Grid.Column="1" CornerRadius="6" Height="46" Width="46" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                     <FontIcon Glyph="&#xEC4F;" FontSize="16"/>
                     <Image Source="{Binding Cover}" Stretch="UniformToFill"/>
                 </Grid>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
                     <TextBlock Text="{Binding Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{Binding Description}" Style="{StaticResource Caption}"/>
+                    <TextBlock x:Name="Subtitle" Text="{Binding Artist}" Style="{StaticResource Caption}"/>
                 </StackPanel>
-                <TextBlock Grid.Column="3" Text="{Binding Duration}" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
-                <Button Grid.Column="4" Style="{StaticResource TransportButton}" Click="BookmarkClick" DataContextChanged="BookmarkLoaded"
+                <TextBlock x:Name="AlbumName" Grid.Column="3" Text="{Binding Album}" Width="185" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="{Binding Duration}" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                <Button Grid.Column="5" Style="{StaticResource TransportButton}" Click="BookmarkClick" DataContextChanged="BookmarkLoaded"
                         ToolTipService.ToolTip="收藏到本机" AutomationProperties.Name="收藏到本机">
                     <FontIcon Glyph="&#xE734;" FontSize="16"/>
                 </Button>
-                <Button Grid.Column="5" Style="{StaticResource TransportButton}" Click="OpenSong"
+                <Button Grid.Column="6" Style="{StaticResource TransportButton}" Click="OpenSong"
                         ToolTipService.ToolTip="在官方页面收听" AutomationProperties.Name="在官方页面收听">
                     <FontIcon Glyph="&#xE768;" FontSize="16"/>
                 </Button>
@@ -28,7 +78,7 @@
         </DataTemplate>
     </UserControl.Resources>
     <Grid RowDefinitions="Auto,Auto,*" SizeChanged="ArrangeCards">
-        <StackPanel Spacing="8">
+        <StackPanel Spacing="0">
             <Grid x:Name="PlaylistHeader" Visibility="Collapsed" ColumnDefinitions="Auto,*" ColumnSpacing="18" Margin="0,0,0,10">
                 <Grid Width="112" Height="112" CornerRadius="8">
                     <Image Source="ms-appx:///Assets/Moon.png" Stretch="UniformToFill"/>
@@ -45,69 +95,220 @@
                     </StackPanel>
                 </StackPanel>
             </Grid>
-            <SelectorBar x:Name="ChartChoice" Visibility="Collapsed" SelectionChanged="ChartChanged">
-                <SelectorBarItem Text="热歌榜"/><SelectorBarItem Text="新歌榜"/>
-                <SelectorBarItem Text="飙升榜"/><SelectorBarItem Text="原创榜"/>
-            </SelectorBar>
+            <Grid x:Name="ChartChoice" Visibility="Collapsed" ColumnDefinitions="*,*,*,*" ColumnSpacing="10" Margin="0,0,0,7">
+                <Button Grid.Column="0" Style="{StaticResource TileAction}" Click="ChartClicked" Tag="0" CornerRadius="10" Padding="0" AutomationProperties.Name="热歌榜">
+                    <Grid CornerRadius="10" Height="68" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <Grid x:Name="Panel0" Opacity=".13">
+                            <Grid.OpacityTransition><ScalarTransition Duration="0:0:0.16"/></Grid.OpacityTransition>
+                            <Grid.Background>
+                                <LinearGradientBrush EndPoint="1,.3">
+                                    <GradientStop Color="#AA2F58"/><GradientStop Offset="1" Color="#E45879"/>
+                                </LinearGradientBrush>
+                            </Grid.Background>
+                        </Grid>
+                        <FontIcon FontSize="63" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-7,-13" Foreground="#E45879" Opacity=".35" Glyph="&#xE735;"/>
+                        <TextBlock x:Name="Name0" Text="热歌榜" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="13,0,0,0"/>
+                        <Border x:Name="Underline0" Width="20" Height="3" Background="White" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,0,10"/>
+                    </Grid>
+                </Button>
+                <Button Grid.Column="1" Style="{StaticResource TileAction}" Click="ChartClicked" Tag="1" CornerRadius="10" Padding="0" AutomationProperties.Name="新歌榜">
+                    <Grid CornerRadius="10" Height="68" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <Grid x:Name="Panel1" Opacity=".13">
+                            <Grid.OpacityTransition><ScalarTransition Duration="0:0:0.16"/></Grid.OpacityTransition>
+                            <Grid.Background>
+                                <LinearGradientBrush EndPoint="1,.3">
+                                    <GradientStop Color="#354CAB"/><GradientStop Offset="1" Color="#607DCD"/>
+                                </LinearGradientBrush>
+                            </Grid.Background>
+                        </Grid>
+                        <FontIcon FontSize="63" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-7,-13" Foreground="#607DCD" Opacity=".35" Glyph="&#xE8D6;"/>
+                        <TextBlock x:Name="Name1" Text="新歌榜" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="13,0,0,0"/>
+                        <Border x:Name="Underline1" Width="20" Height="3" Background="White" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,0,10"/>
+                    </Grid>
+                </Button>
+                <Button Grid.Column="2" Style="{StaticResource TileAction}" Click="ChartClicked" Tag="2" CornerRadius="10" Padding="0" AutomationProperties.Name="飙升榜">
+                    <Grid CornerRadius="10" Height="68" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <Grid x:Name="Panel2" Opacity=".13">
+                            <Grid.OpacityTransition><ScalarTransition Duration="0:0:0.16"/></Grid.OpacityTransition>
+                            <Grid.Background>
+                                <LinearGradientBrush EndPoint="1,.3">
+                                    <GradientStop Color="#0B695F"/><GradientStop Offset="1" Color="#389A9B"/>
+                                </LinearGradientBrush>
+                            </Grid.Background>
+                        </Grid>
+                        <FontIcon FontSize="63" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-7,-13" Foreground="#389A9B" Opacity=".35" Glyph="&#xE898;"/>
+                        <TextBlock x:Name="Name2" Text="飙升榜" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="13,0,0,0"/>
+                        <Border x:Name="Underline2" Width="20" Height="3" Background="White" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,0,10"/>
+                    </Grid>
+                </Button>
+                <Button Grid.Column="3" Style="{StaticResource TileAction}" Click="ChartClicked" Tag="3" CornerRadius="10" Padding="0" AutomationProperties.Name="原创榜">
+                    <Grid CornerRadius="10" Height="68" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                        <Grid x:Name="Panel3" Opacity=".13">
+                            <Grid.OpacityTransition><ScalarTransition Duration="0:0:0.16"/></Grid.OpacityTransition>
+                            <Grid.Background>
+                                <LinearGradientBrush EndPoint="1,.3">
+                                    <GradientStop Color="#673795"/><GradientStop Offset="1" Color="#A26BC1"/>
+                                </LinearGradientBrush>
+                            </Grid.Background>
+                        </Grid>
+                        <FontIcon FontSize="63" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-7,-13" Foreground="#A26BC1" Opacity=".35" Glyph="&#xE720;"/>
+                        <TextBlock x:Name="Name3" Text="原创榜" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="13,0,0,0"/>
+                        <Border x:Name="Underline3" Width="20" Height="3" Background="White" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,0,10"/>
+                    </Grid>
+                </Button>
+            </Grid>
             <ComboBox x:Name="Genre" Visibility="Collapsed" SelectionChanged="GenreChanged" SelectedIndex="0"
                       Width="160" AutomationProperties.Name="歌单类型">
                 <x:String>全部</x:String><x:String>华语</x:String><x:String>流行</x:String><x:String>电子</x:String>
                 <x:String>摇滚</x:String><x:String>民谣</x:String><x:String>轻音乐</x:String><x:String>古典</x:String>
             </ComboBox>
-            <InfoBar x:Name="Error" IsOpen="False" Severity="Warning" Margin="0,0,0,10">
+            <InfoBar x:Name="Error" IsOpen="False" Severity="Warning">
                 <InfoBar.ActionButton><Button Content="重新加载" Click="Retry"/></InfoBar.ActionButton>
             </InfoBar>
         </StackPanel>
         <ProgressBar x:Name="BusyBar" IsIndeterminate="True" Visibility="Collapsed" Grid.Row="1"/>
         <ScrollViewer Grid.Row="2" x:Name="Scroll" VerticalScrollBarVisibility="Auto" Padding="0,0,0,18">
             <StackPanel Spacing="12">
-                <Grid x:Name="Hero" Height="252" Background="#141B30" CornerRadius="10" RequestedTheme="Dark">
-                    <Image x:Name="Backdrop" Stretch="UniformToFill" HorizontalAlignment="Right" Source="ms-appx:///Assets/Vocal.png" AutomationProperties.AccessibilityView="Raw"/>
-                    <Grid>
+                <Grid x:Name="Features" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <Grid x:Name="Hero" Height="235" CornerRadius="14" RequestedTheme="Dark">
                         <Grid.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                <GradientStop Color="#80020A15"/>
-                                <GradientStop Offset=".44" Color="#34050B22"/>
-                                <GradientStop Offset=".8" Color="#00000000"/>
+                            <LinearGradientBrush EndPoint="1,.5">
+                                <GradientStop Color="#221D48"/><GradientStop x:Name="MiddleGlow" Color="#614083" Offset=".65"/>
+                                <GradientStop x:Name="EdgeGlow" Color="#EA8094" Offset="1"/>
                             </LinearGradientBrush>
                         </Grid.Background>
-                        <StackPanel x:Name="HeroContent" Spacing="6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="30,14,0,14">
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
-                                <FontIcon Glyph="&#xE735;" Foreground="#FFE199" FontSize="14"/>
-                                <TextBlock x:Name="Kicker" Text="热歌榜" FontWeight="SemiBold" Foreground="#F4F6FF" CharacterSpacing="60" FontSize="13"/>
+                        <Image x:Name="Backdrop" Stretch="UniformToFill" Opacity=".22" HorizontalAlignment="Right"
+                               Source="ms-appx:///Assets/Vocal.png" AutomationProperties.AccessibilityView="Raw"/>
+                        <Border>
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,.4" EndPoint=".75,.2">
+                                    <GradientStop Color="#87232242"/>
+                                    <GradientStop Offset=".5" Color="#34282046"/>
+                                    <GradientStop Color="#00262240" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <Viewbox HorizontalAlignment="Right" Width="420" Height="420" Margin="0,0,-118,-50"
+                                 VerticalAlignment="Center" Opacity=".32" IsHitTestVisible="False">
+                            <Grid Width="420" Height="420">
+                                <Ellipse Width="414" Height="414" Stroke="#82FFFFFF" StrokeThickness=".8"/>
+                                <Ellipse Width="392" Height="392" Stroke="#82FFFFFF" StrokeThickness=".8"/>
+                                <Ellipse Width="370" Height="370" Stroke="#82FFFFFF" StrokeThickness=".8"/>
+                                <Ellipse Width="348" Height="348" Stroke="#82FFFFFF" StrokeThickness=".8"/>
+                                <Ellipse Width="326" Height="326" Stroke="#82FFFFFF" StrokeThickness=".8"/>
+                                <Ellipse Width="304" Height="304" Stroke="#82FFFFFF" StrokeThickness=".8"/>
+                                <Ellipse Width="282" Height="282" Stroke="#82FFFFFF" StrokeThickness=".8"/>
+                                <Ellipse Width="260" Height="260" Stroke="#82FFFFFF" StrokeThickness=".8"/>
+                                <Ellipse Width="238" Height="238" Stroke="#82FFFFFF" StrokeThickness=".8"/>
+                            </Grid>
+                        </Viewbox>
+                        <Viewbox x:Name="Sleeve" Width="218" HorizontalAlignment="Right" Margin="0,0,22,22" VerticalAlignment="Center">
+                            <Grid Width="250" Height="198" IsHitTestVisible="False">
+                                <Grid Width="164" Height="164" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Ellipse Fill="#3B0A021A" Margin="1,6,-3,-9"/>
+                                    <Ellipse Stroke="#6AFFFFFF" StrokeThickness="1">
+                                        <Ellipse.Fill>
+                                            <LinearGradientBrush StartPoint=".25,0" EndPoint=".85,1">
+                                                <GradientStop Color="#09091A"/><GradientStop Color="#3C354F" Offset=".23"/>
+                                                <GradientStop Color="#181425" Offset=".39"/><GradientStop Color="#070716" Offset=".62"/>
+                                                <GradientStop Color="#423953" Offset=".84"/><GradientStop Color="#151123" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Ellipse.Fill>
+                                    </Ellipse>
+                                    <Ellipse Width="158" Height="158" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="153" Height="153" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="148" Height="148" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="143" Height="143" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="138" Height="138" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="133" Height="133" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="128" Height="128" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="123" Height="123" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="118" Height="118" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="113" Height="113" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="108" Height="108" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="103" Height="103" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="98" Height="98" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="93" Height="93" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="88" Height="88" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="83" Height="83" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Width="78" Height="78" Stroke="#28FFFFFF" StrokeThickness=".65"/>
+                                    <Ellipse Fill="{StaticResource Rosette}" Width="67" Height="67"/>
+                                    <Ellipse Fill="#151221" Width="14" Height="14"/>
+                                </Grid>
+                                <Grid Width="169" Height="169" HorizontalAlignment="Left" Margin="10,0,0,0" RenderTransformOrigin=".5,.5">
+                                    <Grid.RenderTransform><RotateTransform Angle="-7"/></Grid.RenderTransform>
+                                    <Border Margin="3,9,-4,-10" CornerRadius="10" Background="#3E080220"/>
+                                    <Border Margin="2,4,-2,-5" CornerRadius="10" Background="#5F120923"/>
+                                    <Grid CornerRadius="9">
+                                        <Image Source="ms-appx:///Assets/Moon.png" Stretch="UniformToFill"/>
+                                        <Image x:Name="LeadCover" Stretch="UniformToFill"/>
+                                        <Border BorderBrush="#47FFFFFF" BorderThickness="1" CornerRadius="9"/>
+                                    </Grid>
+                                </Grid>
+                            </Grid>
+                        </Viewbox>
+                        <StackPanel x:Name="HeroContent" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="26,10,0,10">
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,9">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+                                    <Rectangle Width="3" Height="7" RadiusX="1.5" RadiusY="1.5" Fill="#FFABCC"/>
+                                    <Rectangle Width="3" Height="15" RadiusX="1.5" RadiusY="1.5" Fill="#FFABCC"/>
+                                    <Rectangle Width="3" Height="11" RadiusX="1.5" RadiusY="1.5" Fill="#FFABCC"/>
+                                    <Rectangle Width="3" Height="18" RadiusX="1.5" RadiusY="1.5" Fill="#FFABCC"/>
+                                    <Rectangle Width="3" Height="8" RadiusX="1.5" RadiusY="1.5" Fill="#FFABCC"/>
+                                </StackPanel>
+                                <TextBlock x:Name="Kicker" Text="今日热播" Foreground="#FFF1F9" FontSize="13" FontWeight="SemiBold" CharacterSpacing="65"/>
                             </StackPanel>
-                            <TextBlock x:Name="Lead" Text="发现音乐" Foreground="White" FontSize="34" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock x:Name="Credit" Foreground="#EBFFFFFF" TextTrimming="CharacterEllipsis" FontSize="15"/>
-                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,13,0,0">
-                                <Button x:Name="Listen" Padding="18,9" Click="ListenClick" RequestedTheme="Light" Background="White">
+                            <TextBlock x:Name="Lead" Text="发现音乐" Foreground="White" FontSize="32" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="Credit" Foreground="#E5FFFFFF" TextTrimming="CharacterEllipsis" FontSize="15"/>
+                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,16,0,0">
+                                <Button x:Name="Listen" Padding="17,8" Height="38" CornerRadius="19" Click="ListenClick" RequestedTheme="Light" Background="White">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE768;" FontSize="14"/><TextBlock x:Name="ListenLabel" Text="去收听" FontWeight="SemiBold"/>
+                                        <Path Data="M1,1 L1,13 L11,7 Z" Fill="#282439" VerticalAlignment="Center" Stroke="#282439" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                        <TextBlock x:Name="ListenLabel" Text="去收听" FontWeight="SemiBold" Foreground="#282439"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="HeroPin" Width="40" Height="38" Padding="0" Click="BookmarkClick" Background="#38FFFFFF"
+                                <Button x:Name="HeroPin" Width="38" Height="38" CornerRadius="19" Padding="0" Click="BookmarkClick" Background="#28FFFFFF"
                                         ToolTipService.ToolTip="收藏到本机" AutomationProperties.Name="收藏到本机">
-                                    <FontIcon Glyph="&#xE734;" FontSize="16"/>
+                                    <FontIcon Glyph="&#xE734;" FontSize="16" Foreground="White"/>
                                 </Button>
                             </StackPanel>
                         </StackPanel>
-                        <StackPanel x:Name="SlideButtons" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,14">
-                            <Button Click="PreviousSlide" Style="{StaticResource TransportButton}" Background="#66080C1B" Width="32" Height="32" AutomationProperties.Name="上一首推荐">
-                                <FontIcon Glyph="&#xE76B;" FontSize="13"/>
+                        <StackPanel x:Name="SlideButtons" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,14,10">
+                            <StackPanel x:Name="Dots" Orientation="Horizontal" VerticalAlignment="Center" Spacing="5" Margin="0,0,7,0"/>
+                            <Button Click="PreviousSlide" Style="{StaticResource TransportButton}" Background="#500E0920" Width="29" Height="29" AutomationProperties.Name="上一首推荐">
+                                <FontIcon Glyph="&#xE76B;" FontSize="12"/>
                             </Button>
-                            <Button Click="NextSlide" Style="{StaticResource TransportButton}" Background="#66080C1B" Width="32" Height="32" AutomationProperties.Name="下一首推荐">
-                                <FontIcon Glyph="&#xE76C;" FontSize="13"/>
+                            <Button Click="NextSlide" Style="{StaticResource TransportButton}" Background="#500E0920" Width="29" Height="29" AutomationProperties.Name="下一首推荐">
+                                <FontIcon Glyph="&#xE76C;" FontSize="12"/>
                             </Button>
                         </StackPanel>
                     </Grid>
+                    <Grid x:Name="Spotlight" Grid.Column="1" Background="{ThemeResource DiscoveryCard}" BorderBrush="{ThemeResource Contour}" BorderThickness="1"
+                          CornerRadius="14" Padding="12,9,12,8" RowDefinitions="Auto,*" Width="320">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9" Margin="6,0,0,3">
+                            <FontIcon x:Name="SpotGlyph" Glyph="&#xE916;" FontSize="18" Foreground="{ThemeResource FeatureAccent}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" x:Name="SpotTitle" FontWeight="Bold" FontSize="18" VerticalAlignment="Center"/>
+                            <Button Grid.Column="2" Style="{StaticResource TransportButton}" Width="30" Height="30" Click="OpenSpotlight" AutomationProperties.Name="打开完整排行榜">
+                                <FontIcon Glyph="&#xE76C;" FontSize="13"/>
+                            </Button>
+                        </Grid>
+                        <Grid x:Name="SpotTracks" Grid.Row="1" RowDefinitions="*,*,*"/>
+                    </Grid>
                 </Grid>
-                <Grid x:Name="ShelfHeader" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
-                    <TextBlock x:Name="ShelfTitle" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
-                    <HyperlinkButton Grid.Column="1" Content="查看全部" Click="AllCards"/>
+                <Grid x:Name="ShelfHeader" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,7,0,0">
+                    <TextBlock x:Name="ShelfTitle" Style="{StaticResource SubtitleTextBlockStyle}" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <Button Click="AllCards" Grid.Column="1" Style="{StaticResource InlineAction}" Content="查看全部"/>
+                    <Button Grid.Column="2" x:Name="PrevCards" Click="PreviousCards" Width="30" Height="30" Style="{StaticResource TransportButton}" AutomationProperties.Name="上一组">
+                        <FontIcon Glyph="&#xE76B;" FontSize="12"/>
+                    </Button>
+                    <Button Grid.Column="3" x:Name="NextCards" Click="NextCardsClick" Width="30" Height="30" Style="{StaticResource TransportButton}" AutomationProperties.Name="下一组">
+                        <FontIcon Glyph="&#xE76C;" FontSize="12"/>
+                    </Button>
                 </Grid>
                 <Grid x:Name="Cards" RowSpacing="16" ColumnSpacing="16"/>
                 <Grid x:Name="SongsHeader" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
-                    <TextBlock Text="热歌榜" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
-                    <HyperlinkButton Grid.Column="1" Content="完整榜单" Click="AllSongs"/>
+                    <TextBlock Text="热歌榜" FontWeight="Bold" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Style="{StaticResource InlineAction}" Content="完整榜单  ›" Click="AllSongs"/>
                 </Grid>
                 <ListView x:Name="PreviewSongs" IsItemClickEnabled="True" ItemClick="SongClick" ItemTemplate="{StaticResource OnlineRow}"
                           SelectionMode="None" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollMode="Disabled"/>

@@ -7,6 +7,83 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <LinearGradientBrush x:Key="WindowWash" StartPoint="0,0" EndPoint=".96,.74">
+                        <GradientStop Color="#C7FDECF3"/>
+                        <GradientStop Offset=".35" Color="#D6EFEEFC"/>
+                        <GradientStop Offset="1" Color="#BCE5F2FF"/>
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="MusicDeck" StartPoint="0,.5" EndPoint="1,.4">
+                        <GradientStop Color="#F8FFF9FC"/>
+                        <GradientStop Offset=".5" Color="#EEFCFBFF"/>
+                        <GradientStop Offset="1" Color="#F2F5F9FF"/>
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="DiscoveryCard" StartPoint="0,.95" EndPoint=".9,0">
+                        <GradientStop Color="#FDFBFF"/><GradientStop Offset=".65" Color="#F3EFFF"/>
+                        <GradientStop Offset="1" Color="#E1DDFF"/>
+                    </LinearGradientBrush>
+                    <Color x:Key="SignatureColor">#AC2058</Color>
+                    <Color x:Key="SelectionColor">#D8FFFFFF</Color>
+                    <Color x:Key="CanvasColor">#B9FFFFFF</Color>
+                    <Color x:Key="ContourColor">#150C1642</Color>
+                    <SolidColorBrush x:Key="SelectedSurface" Color="#FFFFFFFF"/>
+                    <SolidColorBrush x:Key="FeatureAccent" Color="#6742AF"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Default">
+                    <LinearGradientBrush x:Key="WindowWash" StartPoint="0,0" EndPoint=".96,.74">
+                        <GradientStop Color="#D134202E"/>
+                        <GradientStop Offset=".35" Color="#D8211E30"/>
+                        <GradientStop Offset="1" Color="#DD151F30"/>
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="MusicDeck" StartPoint="0,.25" EndPoint="1,.75">
+                        <GradientStop Color="#FA382A3E"/>
+                        <GradientStop Offset=".5" Color="#F52D2C40"/>
+                        <GradientStop Offset="1" Color="#F3273347"/>
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="DiscoveryCard" StartPoint="0,.9" EndPoint="1,.02">
+                        <GradientStop Color="#302D43"/><GradientStop Offset=".55" Color="#383254"/>
+                        <GradientStop Offset="1" Color="#503F77"/>
+                    </LinearGradientBrush>
+                    <Color x:Key="SignatureColor">#FFFF99BD</Color>
+                    <Color x:Key="SelectionColor">#23FFEBFA</Color>
+                    <Color x:Key="CanvasColor">#94232530</Color>
+                    <Color x:Key="ContourColor">#1CFFFFFF</Color>
+                    <SolidColorBrush x:Key="SelectedSurface" Color="#594E5164"/>
+                    <SolidColorBrush x:Key="FeatureAccent" Color="#D5BCFF"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="WindowWash" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="MusicDeck" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="DiscoveryCard" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <StaticResource x:Key="SignatureColor" ResourceKey="SystemColorWindowTextColor"/>
+                    <StaticResource x:Key="SelectionColor" ResourceKey="SystemColorWindowColor"/>
+                    <StaticResource x:Key="CanvasColor" ResourceKey="SystemColorWindowColor"/>
+                    <StaticResource x:Key="ContourColor" ResourceKey="SystemColorWindowTextColor"/>
+                    <SolidColorBrush x:Key="SelectedSurface" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="FeatureAccent" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <SolidColorBrush x:Key="Signature" Color="{ThemeResource SignatureColor}"/>
+            <SolidColorBrush x:Key="Contour" Color="{ThemeResource ContourColor}"/>
+            <LinearGradientBrush x:Key="Rosette" StartPoint=".12,0" EndPoint=".88,1">
+                <GradientStop Color="#F44D63"/>
+                <GradientStop Offset=".58" Color="#DE2C69"/>
+                <GradientStop Offset="1" Color="#B82B88"/>
+            </LinearGradientBrush>
+            <Style x:Key="InlineAction" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <Setter Property="Padding" Value="8,4"/>
+                <Setter Property="CornerRadius" Value="7"/>
+                <Setter Property="FontSize" Value="13"/>
+            </Style>
+            <Style x:Key="TileAction" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="Padding" Value="4"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="CornerRadius" Value="9"/>
+            </Style>
             <Style x:Key="TransportButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
                 <Setter Property="Width" Value="38"/>
                 <Setter Property="Height" Value="38"/>
@@ -26,6 +103,7 @@
             </Style>
             <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <Setter Property="TextWrapping" Value="NoWrap"/>
                 <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
             </Style>
         </ResourceDictionary>

@@ -39,7 +39,7 @@ public sealed class JellyfinClient : IDisposable
             BaseAddress = server, Timeout = TimeSpan.FromSeconds(25), MaxResponseContentBufferSize = 8 * 1024 * 1024
         };
         http.DefaultRequestHeaders.Add("X-Emby-Authorization",
-            $"MediaBrowser Client=\"Lunora\", Device=\"Windows\", DeviceId=\"{deviceId}\", Version=\"0.2.0\"");
+            $"MediaBrowser Client=\"Lunora\", Device=\"Windows\", DeviceId=\"{deviceId}\", Version=\"0.3.0\"");
         if (saved != null) http.DefaultRequestHeaders.Add("X-Emby-Token", saved.AccessToken);
     }
 

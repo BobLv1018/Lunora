@@ -56,6 +56,7 @@ public sealed partial class MainWindow
         ServerCard.Description = session != null ? $"{session.Name}  ·  {remote.Count} 首歌曲" :
             "连接自己的服务器，使用本机播放栏收听";
         HeaderAvatar.DisplayName = AccountAvatar.DisplayName = session?.Name ?? "";
+        HeaderAccount.Text = session?.Name ?? "登录";
     }
 
     private async Task RestoreAccount()

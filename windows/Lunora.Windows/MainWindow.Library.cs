@@ -3,6 +3,8 @@ using Lunora.Desktop.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 namespace Lunora.Desktop;
 
@@ -13,6 +15,7 @@ public sealed partial class MainWindow
     private void Refresh()
     {
         if (!ready || closed) return;
+        SyncPeek();
         if (Collection.Visibility != Visibility.Visible) return;
         IEnumerable<Track> rows = section switch
         {
@@ -37,7 +40,12 @@ public sealed partial class MainWindow
             };
         visible = rows.ToArray();
         Songs.SelectionMode = section == "Queue" ? ListViewSelectionMode.Single : ListViewSelectionMode.None;
-        Songs.ItemsSource = visible;
+        bool tiles = section != "Queue" && TileMode.IsChecked == true;
+        TileMode.Visibility = Show(section != "Queue" && visible.Length > 0);
+        TrackTiles.Visibility = Show(tiles && visible.Length > 0);
+        Songs.Visibility = Show(!tiles && visible.Length > 0);
+        Songs.ItemsSource = tiles ? null : visible;
+        TrackTiles.ItemsSource = tiles ? visible : null;
         if (section == "Queue" && CurrentTrack is { } current)
         {
             Songs.SelectedItem = current;
@@ -47,6 +55,8 @@ public sealed partial class MainWindow
         Empty.Visibility = Show(visible.Length == 0);
         PlayAllButton.IsEnabled = ClearQueue.IsEnabled = visible.Length > 0;
         if (visible.Length != 0) return;
+        EmptyRecord.Visibility = Show(section is "Library" or "Queue");
+        EmptyIcon.Visibility = Show(EmptyRecord.Visibility != Visibility.Visible);
         (EmptyIcon.Glyph, EmptyTitle.Text, EmptyHint.Text) = section switch
         {
             "Favorites" => ("\uEB51", "还没有喜欢的歌曲", "点击歌曲旁的心形按钮，就能在这里找到它。"),
@@ -66,6 +76,38 @@ public sealed partial class MainWindow
             "Server" or "ServerSearch" => "全部歌曲",
             _ => "浏览音乐库"
         };
+    }
+
+    private void ChangeView(object sender, RoutedEventArgs e) => Refresh();
+
+    private void SizeTiles(object sender, SizeChangedEventArgs e)
+    {
+        if (TrackTiles.ItemsPanelRoot is not ItemsWrapGrid panel || e.NewSize.Width < 1) return;
+        double usable = Math.Max(1, e.NewSize.Width - 6);
+        int count = Math.Clamp((int)(usable / 154), 2, 8);
+        panel.ItemWidth = Math.Floor(usable / count);
+        panel.ItemHeight = panel.ItemWidth + 60;
+    }
+
+    private void MakeSquare(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width > 0 && Math.Abs(e.NewSize.Width - e.NewSize.Height) > .5)
+            ((Grid)sender).Height = e.NewSize.Width;
+    }
+
+    private static readonly Windows.UI.Color[] CoverColors =
+    [
+        Windows.UI.Color.FromArgb(255, 92, 81, 168), Windows.UI.Color.FromArgb(255, 163, 76, 110),
+        Windows.UI.Color.FromArgb(255, 40, 119, 124), Windows.UI.Color.FromArgb(255, 61, 94, 150),
+        Windows.UI.Color.FromArgb(255, 157, 88, 63), Windows.UI.Color.FromArgb(255, 122, 77, 140)
+    ];
+
+    private void SetPlaceholder(FrameworkElement sender, DataContextChangedEventArgs args)
+    {
+        if (args.NewValue is not Track item) return;
+        int key = 0;
+        foreach (char c in item.Title) key = (key * 31 + c) % CoverColors.Length;
+        ((Grid)sender).Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(CoverColors[key]);
     }
 
     private void ChangeServerFilter(object sender, SelectionChangedEventArgs e)
@@ -94,11 +136,11 @@ public sealed partial class MainWindow
         var image = (Image)sender;
         image.Source = null;
         if (args.NewValue is not Track track) return;
-        var cover = await ReadCoverAsync(track, 96);
+        var cover = await ReadCoverAsync(track, image.Tag as string == "Large" ? 380u : 96u);
         if (!closed && ReferenceEquals(image.DataContext, track)) image.Source = cover;
     }
 
-    private async Task<BitmapImage?> ReadCoverAsync(Track track, uint size)
+    private async Task<BitmapImage?> ReadCoverAsync(Track track, uint size, Action<Windows.UI.Color>? tint = null)
     {
         try
         {
@@ -107,6 +149,7 @@ public sealed partial class MainWindow
                 var data = await jellyfin.CoverAsync(track.Path, (int)size, CancellationToken.None);
                 using var memory = new MemoryStream(data);
                 using var input = memory.AsRandomAccessStream();
+                if (tint != null) await ReadColor(input, tint);
                 var cover = new BitmapImage { DecodePixelWidth = (int)size };
                 await cover.SetSourceAsync(input);
                 return cover;
@@ -114,11 +157,27 @@ public sealed partial class MainWindow
             if (track.Remote) return null;
             using var stream = await LocalMusic.CoverAsync(track.Path, size);
             if (stream == null) return null;
+            if (tint != null) await ReadColor(stream, tint);
             var bitmap = new BitmapImage { DecodePixelWidth = (int)size };
             await bitmap.SetSourceAsync(stream);
             return bitmap;
         }
         catch (Exception) { return null; }
+    }
+
+    private static async Task ReadColor(IRandomAccessStream stream, Action<Windows.UI.Color> tint)
+    {
+        try
+        {
+            var decoder = await BitmapDecoder.CreateAsync(stream);
+            var pixels = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
+                new BitmapTransform { ScaledWidth = 20, ScaledHeight = 20 },
+                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+            if (CoverPalette.Accent(pixels.DetachPixelData()) is { } rgb)
+                tint(Windows.UI.Color.FromArgb(255, rgb.Red, rgb.Green, rgb.Blue));
+        }
+        catch (Exception) { /* Unsupported thumbnails can still be displayed without a tint. */ }
+        finally { stream.Seek(0); }
     }
 
     private void FavoriteRow(object sender, RoutedEventArgs e) => ToggleFavorite((Track)((Button)sender).DataContext);

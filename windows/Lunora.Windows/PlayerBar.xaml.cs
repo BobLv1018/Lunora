@@ -14,6 +14,7 @@ public sealed partial class PlayerBar : UserControl
     private bool updating;
     private double beforeMute = 1;
     private bool? lastPlaying;
+    private bool empty;
     private long length;
 
     public event Action<string>? ActionRequested;
@@ -29,11 +30,15 @@ public sealed partial class PlayerBar : UserControl
     internal void Update(Track? current, ImageSource? cover)
     {
         if (transport == null) return;
-        Details.IsEnabled = Favorite.IsEnabled = Expand.IsEnabled = CompactOptions.IsEnabled = current != null;
-        foreach (var control in Controls.Children.OfType<Button>()) control.IsEnabled = current != null;
+        empty = current == null;
+        EmptyCover.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        Details.Tag = empty ? "Library" : "Now";
+        Label(Details, empty ? "从音乐库选择歌曲" : "正在播放");
+        Favorite.IsEnabled = Expand.IsEnabled = CompactOptions.IsEnabled = !empty;
+        foreach (var control in Controls.Children.OfType<Button>()) control.IsEnabled = !empty || control == Play;
+        lastPlaying = null;
         TrackName.Text = current?.Title ?? "未在播放";
-        ArtistName.Text = current?.Artist ?? "";
-        ArtistName.Visibility = current == null ? Visibility.Collapsed : Visibility.Visible;
+        ArtistName.Text = current?.Artist ?? "从音乐库选择歌曲";
         Cover.Source = cover;
         FavoriteIcon.Glyph = current?.Heart ?? "\uEB51";
         Label(Favorite, CompactFavorite.Text = current?.FavoriteAction ?? "喜欢");
@@ -50,8 +55,9 @@ public sealed partial class PlayerBar : UserControl
         if (playing != lastPlaying)
         {
             lastPlaying = playing;
-            PlayIcon.Glyph = playing ? "\uE769" : "\uE768";
-            Label(Play, playing ? "暂停" : "播放");
+            PlayIcon.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
+            PlayShape.Visibility = playing ? Visibility.Collapsed : Visibility.Visible;
+            Label(Play, empty ? "从音乐库选择歌曲" : playing ? "暂停" : "播放");
         }
         long duration = transport.DurationMs > 0 ? transport.DurationMs : length;
         long position = transport.PositionMs;
@@ -64,6 +70,8 @@ public sealed partial class PlayerBar : UserControl
         EndTime.Text = Track.FormatTime(duration);
         updating = false;
     }
+
+    internal void SetTint(Windows.UI.Color color) => ArtworkTint.Color = color;
 
     private void RefreshMode()
     {
@@ -115,6 +123,7 @@ public sealed partial class PlayerBar : UserControl
     private void HandleClick(object sender, RoutedEventArgs e)
     {
         string action = (string)((FrameworkElement)sender).Tag;
+        if (empty && action == "Play") action = "Library";
         if (action == "Mute")
         {
             if (transport!.Volume > 0) { beforeMute = transport.Volume; SetVolume(0); }

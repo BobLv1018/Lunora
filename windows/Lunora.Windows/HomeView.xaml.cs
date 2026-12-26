@@ -20,7 +20,8 @@ public sealed partial class HomeView : UserControl
     private IReadOnlyList<CatalogItem> songs = [], cards = [];
     private HashSet<string> saved = [];
     private string section = "";
-    private int slide, chart, columns;
+    private const int Slides = 5;
+    private int slide, chart, columns, firstCard;
     private MusicSite site;
 
 #if LUNORA_SMOKE
@@ -36,7 +37,21 @@ public sealed partial class HomeView : UserControl
     internal int Chart
     {
         get => chart;
-        set { chart = value; ChartChoice.SelectedItem = ChartChoice.Items[value]; }
+        set
+        {
+            chart = value;
+            Grid[] surfaces = [Panel0, Panel1, Panel2, Panel3];
+            TextBlock[] names = [Name0, Name1, Name2, Name3];
+            Border[] lines = [Underline0, Underline1, Underline2, Underline3];
+            for (int i = 0; i < names.Length; i++)
+            {
+                surfaces[i].Opacity = i == chart ? 1 : .13;
+                lines[i].Visibility = Show(i == chart);
+                if (i == chart) names[i].Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+                else names[i].ClearValue(ForegroundProperty);
+                AutomationProperties.SetItemStatus((Button)ChartChoice.Children[i], i == chart ? "已选中" : "");
+            }
+        }
     }
 
     public HomeView()
@@ -82,7 +97,9 @@ public sealed partial class HomeView : UserControl
             Mark(ListPin, list);
         }
         Genre.Visibility = Show(collections);
-        Hero.Visibility = Show(home);
+        Features.Visibility = Show(home);
+        SpotTracks.Children.Clear();
+        firstCard = 0;
         Scroll.Visibility = Show(home || collections);
         Scroll.ChangeView(null, 0, null, true);
         Empty.Visibility = SongList.Visibility = Visibility.Collapsed;
@@ -101,6 +118,9 @@ public sealed partial class HomeView : UserControl
             string category = Genre.SelectedItem as string ?? "全部";
             if (home)
             {
+                Backdrop.Source = new BitmapImage(new Uri(service == MusicSite.NetEase ? "ms-appx:///Assets/Vocal.png" : "ms-appx:///Assets/Guitar.png"));
+                int quickChart = service == MusicSite.NetEase ? 1 : 2;
+                var highlights = Fetch($"{service}:{quickChart}", () => catalog.ChartAsync(service, quickChart, token));
                 var hot = Fetch($"{service}:0", () => catalog.ChartAsync(service, 0, token));
                 var covers = service == MusicSite.NetEase
                     ? Fetch("lists:全部", () => catalog.PlaylistsAsync("全部", token))
@@ -109,12 +129,16 @@ public sealed partial class HomeView : UserControl
                 if (token.IsCancellationRequested) return;
                 songs = hot.Result;
                 cards = covers.Result;
+                ShowSpotlight([]);
+
                 UpdateHero();
                 PreviewSongs.ItemsSource = Ranked(songs.Take(8));
                 SongsHeader.Visibility = Show(songs.Count > 0);
                 ShelfHeader.Visibility = Show(cards.Count > 0);
                 ShelfTitle.Text = site == MusicSite.NetEase ? "精选歌单" : "新歌首发";
                 DisplayCards();
+                var featured = await highlights;
+                if (!token.IsCancellationRequested) ShowSpotlight(featured);
             }
             else if (collections)
             {
@@ -189,29 +213,77 @@ public sealed partial class HomeView : UserControl
     private void UpdateHero()
     {
         if (section != "Home") return;
-        bool netease = site == MusicSite.NetEase;
-        Backdrop.Source = new BitmapImage(new Uri(netease ? "ms-appx:///Assets/Vocal.png" : "ms-appx:///Assets/Guitar.png"));
         CatalogItem? item = songs.ElementAtOrDefault(slide);
-        Kicker.Text = item == null ? site.Name() : $"{site.Name()}  ·  热歌榜   {slide + 1:00}";
+        Kicker.Text = item == null ? site.Name() : $"今日热播   /   {slide + 1:00}";
         Lead.Text = item?.Title ?? "发现音乐";
         Credit.Text = item?.Artist ?? "热门歌曲与精选榜单";
         ToolTipService.SetToolTip(Lead, Lead.Text);
+        LeadCover.Source = Uri.TryCreate(item?.Cover, UriKind.Absolute, out var cover) ? new BitmapImage(cover) : null;
+        var color = site == MusicSite.NetEase ? Windows.UI.Color.FromArgb(255, 96, 57, 129) : Windows.UI.Color.FromArgb(255, 17, 96, 107);
+        MiddleGlow.Color = color;
+        EdgeGlow.Color = site == MusicSite.NetEase ? Windows.UI.Color.FromArgb(255, 230, 130, 149) : Windows.UI.Color.FromArgb(255, 147, 192, 133);
         ListenLabel.Text = item != null ? "去收听" : "查看榜单";
         HeroPin.Visibility = Show(item != null);
         HeroPin.Tag = item;
         if (item != null) Mark(HeroPin, item);
         SlideButtons.Visibility = Show(songs.Count > 1);
+        Dots.Children.Clear();
+        for (int i = 0; i < Math.Min(songs.Count, Slides); i++)
+            Dots.Children.Add(new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.White),
+                Opacity = i == slide ? 1 : .46, Width = i == slide ? 16 : 5, Height = 5, CornerRadius = new(3) });
     }
 
     private void ArrangeCards(object sender, SizeChangedEventArgs e)
     {
-        double width = e.NewSize.Width;
-        Hero.Height = Math.Clamp(width * .29, 205, 320);
-        HeroContent.MaxWidth = Math.Max(165, width * .54);
-        HeroContent.Margin = new Thickness(width < 550 ? 18 : 32, 10, 0, 10);
-        Lead.FontSize = width < 550 ? 25 : 34;
-        int count = Math.Clamp((int)((width + 8) / 158), 2, 7);
-        if (count != columns) { columns = count; DisplayCards(); }
+        ArrangeFeature(e.NewSize.Width);
+    }
+
+    private void ArrangeFeature(double width)
+    {
+        if (width <= 0) return;
+        bool split = width >= 756;
+        Spotlight.Visibility = Show(split && SpotTracks.Children.Count > 0);
+        Spotlight.Width = Math.Clamp(width * .35, 274, 400);
+        double feature = Spotlight.Visibility == Visibility.Visible ? width - Spotlight.Width - Features.ColumnSpacing : width;
+        Features.Height = Hero.Height = Math.Clamp(192 + (width - 450) * .098, 204, 276);
+        double sleeve = Math.Min(Hero.Height * 1.06, feature * .47);
+        Sleeve.Width = sleeve;
+        Sleeve.Margin = new Thickness(0, 0, feature < 470 ? 10 : 17, 24);
+        HeroContent.MaxWidth = Math.Max(158, feature - sleeve - 55);
+        HeroContent.Margin = new Thickness(feature < 490 ? 18 : 26, 8, 0, 8);
+        Lead.FontSize = feature < 490 ? 25 : 33;
+        Dots.Visibility = Show(feature > 407);
+        int count = Math.Clamp((int)((width + 16) / 154), 2, 8);
+        if (count != columns) { columns = count; firstCard = 0; DisplayCards(); }
+    }
+
+    private void ShowSpotlight(IReadOnlyList<CatalogItem> tracks)
+    {
+        SpotTracks.Children.Clear();
+        SpotTitle.Text = site == MusicSite.NetEase ? "新歌速递" : "飙升榜";
+        SpotGlyph.Glyph = site == MusicSite.NetEase ? "\uE8D6" : "\uE8E5";
+        foreach (var track in tracks.Take(3))
+        {
+            var button = (Button)((DataTemplate)Resources["SpotTrack"]).LoadContent();
+            button.DataContext = track;
+            Grid.SetRow(button, SpotTracks.Children.Count);
+            SpotTracks.Children.Add(button);
+        }
+        ArrangeFeature(ActualWidth);
+    }
+
+    private void OpenSpotlight(object sender, RoutedEventArgs e)
+    {
+        Chart = site == MusicSite.NetEase ? 1 : 2;
+        Navigate?.Invoke("Charts");
+    }
+
+    private void PreviousCards(object sender, RoutedEventArgs e) => PageCards(-1);
+    private void NextCardsClick(object sender, RoutedEventArgs e) => PageCards(1);
+    private void PageCards(int delta)
+    {
+        firstCard = Math.Clamp(firstCard + columns * delta, 0, Math.Max(0, cards.Count - columns));
+        DisplayCards();
     }
 
     private void DisplayCards()
@@ -221,38 +293,28 @@ public sealed partial class HomeView : UserControl
         Cards.RowDefinitions.Clear();
         Cards.ColumnDefinitions.Clear();
         Cards.Visibility = Show(cards.Count > 0);
+        PrevCards.IsEnabled = firstCard > 0;
+        NextCards.IsEnabled = firstCard + columns < cards.Count;
         for (int i = 0; i < columns; i++) Cards.ColumnDefinitions.Add(new ColumnDefinition());
         int n = 0;
-        foreach (var item in cards.Take(section == "Home" ? columns : cards.Count))
+        foreach (var item in cards.Skip(firstCard).Take(section == "Home" ? columns : cards.Count))
         {
             if (n % columns == 0) Cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var picture = new Image { Stretch = Stretch.UniformToFill };
-            if (Uri.TryCreate(item.Cover, UriKind.Absolute, out var uri)) picture.Source = new BitmapImage(uri);
-            var tile = new Grid
+            var button = (Button)((DataTemplate)Resources["AlbumTile"]).LoadContent();
+            button.DataContext = item;
+            var picture = (Grid)button.FindName("Jacket");
+            picture.SizeChanged += (_, e) =>
             {
-                CornerRadius = new(8), Height = 130,
-                Background = (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"],
-                Children =
-                {
-                    new Image { Source = new BitmapImage(new Uri("ms-appx:///Assets/Moon.png")), Stretch = Stretch.UniformToFill },
-                    picture
-                }
+                if (e.NewSize.Width > 1 && Math.Abs(e.NewSize.Height - e.NewSize.Width) > .5) picture.Height = e.NewSize.Width;
             };
-            tile.SizeChanged += (_, e) => { if (e.NewSize.Width > 1) tile.Height = e.NewSize.Width; };
-            var title = new TextBlock { Text = item.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                MaxLines = 2, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis };
-            var layout = new StackPanel { Spacing = 7, Children = { tile, title } };
-            if (!item.IsPlaylist)
-                layout.Children.Add(new TextBlock { Text = item.Artist, Style = (Style)Application.Current.Resources["Caption"] });
-            var button = new Button
-            {
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Top, Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
-                Content = layout, Padding = new Thickness(0), BorderThickness = new Thickness(0)
-            };
-            button.Click += (_, _) => Open?.Invoke(item);
-            AutomationProperties.SetName(button, item.Title);
-            ToolTipService.SetToolTip(button, item.Title + " · " + item.Artist);
+            ((TextBlock)button.FindName("Stamp")).Text = item.IsPlaylist ? item.Artist : item.Duration;
+            ((TextBlock)button.FindName("Byline")).Visibility = Show(!item.IsPlaylist);
+            if (item.IsPlaylist) ((FontIcon)button.FindName("CueIcon")).Glyph = "\uE76C";
+            var cue = (Grid)button.FindName("Cue");
+            button.PointerEntered += (_, _) => cue.Opacity = 1;
+            button.PointerExited += (_, _) => cue.Opacity = 0;
+            button.GotFocus += (_, _) => cue.Opacity = 1;
+            button.LostFocus += (_, _) => cue.Opacity = 0;
             Grid.SetColumn(button, n % columns);
             Grid.SetRow(button, n++ / columns);
             Cards.Children.Add(button);
@@ -290,7 +352,7 @@ public sealed partial class HomeView : UserControl
     private void NextSlide(object sender, RoutedEventArgs e) => Shift(1);
     private void Shift(int delta)
     {
-        int n = Math.Min(10, songs.Count);
+        int n = Math.Min(Slides, songs.Count);
         if (n == 0) return;
         slide = (slide + delta + n) % n;
         UpdateHero();
@@ -322,10 +384,39 @@ public sealed partial class HomeView : UserControl
         if (section == "Playlists") Navigate?.Invoke(section);
     }
 
-    private void ChartChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs e)
+    private void ChartClicked(object sender, RoutedEventArgs e)
     {
-        if (sender.SelectedItem == null) return;
-        chart = sender.Items.IndexOf(sender.SelectedItem);
-        if (section == "Charts") Navigate?.Invoke(section);
+        Chart = int.Parse((string)((Button)sender).Tag);
+        Navigate?.Invoke("Charts");
+    }
+
+    private void RankChanged(FrameworkElement sender, DataContextChangedEventArgs args)
+    {
+        if (sender is not Grid frame || args.NewValue is not CatalogItem item || frame.Children.Count == 0) return;
+        var number = (TextBlock)frame.Children[0];
+        if ((section is "Charts" or "Home") && item.Rank is >= 1 and <= 3)
+        {
+            var color = item.Rank switch
+            {
+                1 => Windows.UI.Color.FromArgb(255, 201, 43, 83),
+                2 => Windows.UI.Color.FromArgb(255, 174, 83, 14),
+                _ => Windows.UI.Color.FromArgb(255, 140, 83, 108)
+            };
+            frame.Background = new SolidColorBrush(color);
+            number.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+        }
+        else { frame.Background = null; number.ClearValue(ForegroundProperty); }
+    }
+
+    private void ArrangeSong(object sender, SizeChangedEventArgs e) => FormatSong((Grid)sender);
+    private void SongDataChanged(FrameworkElement sender, DataContextChangedEventArgs args) => FormatSong((Grid)sender);
+
+    private static void FormatSong(Grid row)
+    {
+        if (row.DataContext is not CatalogItem item || row.FindName("AlbumName") is not TextBlock album ||
+            row.FindName("Subtitle") is not TextBlock subtitle) return;
+        bool wide = row.ActualWidth >= 674;
+        album.Visibility = Show(wide);
+        subtitle.Text = wide && !item.IsPlaylist ? item.Artist : item.Description;
     }
 }

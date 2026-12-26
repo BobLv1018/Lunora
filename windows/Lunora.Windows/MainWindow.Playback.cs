@@ -20,12 +20,52 @@ public sealed partial class MainWindow
             case "Favorite": ToggleFavorite(CurrentTrack); break;
             case "Shuffle": player.Queue.ToggleShuffle(); Refresh(); break;
             case "Repeat": player.Queue.Repeat = (RepeatMode)(((int)player.Queue.Repeat + 1) % 3); break;
-            case "Queue" or "Now":
+            case "Queue": ShowQueuePeek(QueuePeek.Visibility != Visibility.Visible); break;
+            case "Library": Navigate("Library"); break;
+            case "Now":
                 if (section == action) Back();
                 else Navigate(action);
                 break;
         }
         Dock.Update(CurrentTrack, Artwork.Source);
+    }
+
+    private void ShowQueuePeek(bool show)
+    {
+        QueuePeek.Visibility = Show(show);
+        if (!show) return;
+        SyncPeek();
+        CloseQueue.Focus(FocusState.Programmatic);
+    }
+
+    private void SyncPeek()
+    {
+        if (QueuePeek.Visibility != Visibility.Visible) return;
+        var rows = player.Queue.Items.Select(Lookup).OfType<Track>().ToArray();
+        PeekTracks.ItemsSource = rows;
+        PeekTracks.SelectedItem = CurrentTrack;
+        if (CurrentTrack != null) PeekTracks.ScrollIntoView(CurrentTrack);
+        NoQueue.Visibility = Show(rows.Length == 0);
+        PeekTracks.Visibility = Show(rows.Length > 0);
+        QueueTotal.Text = $"{rows.Length} 首";
+        OpenFullQueue.Content = rows.Length == 0 ? "浏览本地音乐" : "查看完整队列";
+    }
+
+    private void EscapePressed(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs e)
+    {
+        if (QueuePeek.Visibility != Visibility.Visible) return;
+        ShowQueuePeek(false);
+        e.Handled = true;
+    }
+
+    private void DismissQueue(object sender, RoutedEventArgs e) => ShowQueuePeek(false);
+
+    private void BrowseQueue(object sender, RoutedEventArgs e) =>
+        Navigate(player.Queue.Items.Count > 0 ? "Queue" : "Library");
+
+    private void ChooseFromQueue(object sender, ItemClickEventArgs e)
+    {
+        if (player.Queue.Select(((Track)e.ClickedItem).Path)) player.Load();
     }
 
     private void PlayRow(object sender, ItemClickEventArgs e)
@@ -65,6 +105,8 @@ public sealed partial class MainWindow
         int version = ++revision;
         Track? track = CurrentTrack;
         Artwork.Source = null;
+        AlbumGlow.Color = Windows.UI.Color.FromArgb(91, 101, 74, 193);
+        Dock.SetTint(Microsoft.UI.Colors.Transparent);
         NowTitle.Text = track?.Title ?? "未在播放";
         NowDetails.Text = track?.Details ?? "";
         Dock.Update(track, null);
@@ -79,7 +121,12 @@ public sealed partial class MainWindow
         if (track == null) return;
 
         var text = track.Remote ? Task.FromResult<IReadOnlyList<LyricLine>>(Array.Empty<LyricLine>()) : Task.Run(() => LocalMusic.LyricsAsync(track.Path));
-        var image = ReadCoverAsync(track, 640);
+        var image = ReadCoverAsync(track, 640, color =>
+        {
+            if (version != revision || closed) return;
+            Dock.SetTint(Windows.UI.Color.FromArgb(255, color.R, color.G, color.B));
+            AlbumGlow.Color = Windows.UI.Color.FromArgb(180, color.R, color.G, color.B);
+        });
         await Task.WhenAll(text, image);
         if (version != revision || closed) return;
         Artwork.Source = image.Result;

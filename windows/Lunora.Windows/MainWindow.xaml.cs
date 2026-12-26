@@ -36,8 +36,8 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Lunora.ico"));
         var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
         double scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96d;
-        int width = Math.Min((int)(1152 * scale), (int)(display.WorkArea.Width * .94));
-        int height = Math.Min((int)(800 * scale), (int)(display.WorkArea.Height * .94));
+        int width = Math.Min((int)(1250 * scale), (int)(display.WorkArea.Width * .94));
+        int height = Math.Min((int)(848 * scale), (int)(display.WorkArea.Height * .94));
         AppWindow.MoveAndResize(new RectInt32(display.WorkArea.X + (display.WorkArea.Width - width) / 2,
             display.WorkArea.Y + (display.WorkArea.Height - height) / 2, width, height));
         if (AppWindow.Presenter is OverlappedPresenter presenter)
@@ -122,10 +122,22 @@ public sealed partial class MainWindow : Window
     private void TogglePane(TitleBar sender, object args) => Navigation.IsPaneOpen = !Navigation.IsPaneOpen;
     private void LayoutSearch(object sender, SizeChangedEventArgs args)
     {
-        bool narrow = args.NewSize.Width < 1030;
-        if (narrow == (SearchRow.Content != null)) return;
+        bool compact = args.NewSize.Width < 720;
+        Body.Padding = compact ? new Thickness(16, 12, 16, 0) : new Thickness(26, 16, 26, 0);
+        AlbumPanel.Visibility = HeaderAccount.Visibility = AddButtonLabel.Visibility = PlayAllLabel.Visibility = Show(!compact);
+        Grid.SetColumn(LyricsPanel, compact ? 0 : 1);
+        Grid.SetColumnSpan(LyricsPanel, compact ? 2 : 1);
+        Heading.FontSize = compact ? 22 : 26;
+        // Keep the active playback destinations visible above the fixed account footer.
+        bool belowSearch = args.NewSize.Width < 1060;
+        double navHeight = args.NewSize.Height - (belowSearch ? 40 : 0);
+        OnlineHeader.Visibility = Show(navHeight >= 784);
+        PlayerHeader.Visibility = Show(navHeight >= 830);
+        LibraryHeader.Visibility = Show(navHeight >= 722);
+        EmptyRecord.Height = navHeight < 600 ? 58 : 119;
+        if (belowSearch == (SearchRow.Content != null)) return;
         bool focused = Search.FocusState != FocusState.Unfocused;
-        if (narrow)
+        if (belowSearch)
         {
             CaptionBar.Content = null;
             SearchGroup.Width = double.NaN;
@@ -134,10 +146,10 @@ public sealed partial class MainWindow : Window
         else
         {
             SearchRow.Content = null;
-            SearchGroup.Width = 352;
+            SearchGroup.Width = 378;
             CaptionBar.Content = SearchGroup;
         }
-        SearchRow.Visibility = Show(narrow);
+        SearchRow.Visibility = Show(belowSearch);
         if (focused) Search.Focus(FocusState.Programmatic);
     }
 
@@ -150,6 +162,7 @@ public sealed partial class MainWindow : Window
 
     private void Back()
     {
+        if (QueuePeek.Visibility == Visibility.Visible) { ShowQueuePeek(false); return; }
         if (!history.TryPop(out var previous)) return;
         query = previous.Query;
         currentPlaylist = previous.List;
@@ -171,6 +184,7 @@ public sealed partial class MainWindow : Window
     private void Navigate(string target, bool remember = true, bool refresh = false)
     {
         if (!ready || closed) return;
+        ShowQueuePeek(false);
         if (target == "Server" && jellyfin == null) target = "Accounts";
         if (target != section && remember && section != "Official")
             history.Push(new(section, query, currentPlaylist, site));
@@ -185,6 +199,8 @@ public sealed partial class MainWindow : Window
             "Bookmarks" => SavedItem, "Server" or "ServerSearch" => ServerItem, _ => null
         };
         Navigation.SelectedItem = item;
+        foreach (var link in Navigation.MenuItems.Concat(Navigation.FooterMenuItems).OfType<NavigationViewItem>())
+            link.FontWeight = link == item ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         CaptionBar.IsBackButtonEnabled = history.Count > 0;
         Heading.Text = section switch
         {
@@ -206,7 +222,7 @@ public sealed partial class MainWindow : Window
         Home.Visibility = Show(discovery);
         DiscoveryTools.Visibility = Show(discovery && section != "Bookmarks" || section == "Server");
         ServerFilter.Visibility = Show(section == "Server");
-        SiteChoice.Visibility = Show(section is "Home" or "Charts" or "OnlineSearch");
+        SiteSwitch.Visibility = Show(section is "Home" or "Charts" or "OnlineSearch");
         Accounts.Visibility = Show(section == "Accounts");
         Web.Visibility = Show(section == "Official");
         ShowTransport();
@@ -275,6 +291,8 @@ public sealed partial class MainWindow : Window
         changingScope = true;
         site = service;
         SiteChoice.SelectedIndex = (int)service;
+        CloudFace.Visibility = Show(service == MusicSite.NetEase);
+        QQFace.Visibility = Show(service == MusicSite.QQ);
         changingScope = false;
     }
 
