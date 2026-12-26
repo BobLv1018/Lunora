@@ -1,5 +1,7 @@
 # Lunora 项目地图
 
+Android 默认播放器的手机和平板共用 LyricsIdleActivity 和 LyricsIdleTimeout。平板在封面与歌词的共同父节点观察手势。电视的 TvSeekPreview 只记录遥控器预览，实际跳转由 TvProgress 在匹配的按键释放时提交。
+
 ## Windows 桌面端
 
 官方网页登录由 WebView2 自行管理。登录弹窗使用原页面的浏览器环境和 NewWindow 回调。ServiceBrowser 定时检查两个指定官方来源的页头，仅向窗口报告已登录或已退出。未识别时保留上次状态，关闭网页后停止检查。下次启动在重新打开该平台时重新检测。

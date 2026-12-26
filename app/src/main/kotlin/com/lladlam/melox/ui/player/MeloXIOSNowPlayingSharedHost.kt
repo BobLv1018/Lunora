@@ -26,7 +26,9 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -345,20 +347,23 @@ fun MeloXIOSNowPlayingSharedHost(
         }
         showLandscapeSkyline = true
     }
+    val lyricPage = page == MeloXNowPlayingPage.Lyrics ||
+        (tabletStage && tabletIdle.mounted && page == MeloXNowPlayingPage.Artwork)
+    val hiddenLyrics = if (isLandscape) tabletIdle.hidden || tabletIdle.landscapeHidden else lyricsInterfaceHidden
     DisposableEffect(
         MeloXSettingsRuntime.screenAwakeMode,
         MeloXSettingsRuntime.skylineKeepsScreenAwake,
-        page,
-        lyricsInterfaceHidden,
+        lyricPage,
+        hiddenLyrics,
         skylineVisible,
     ) {
         val previous = hostView.keepScreenOn
         hostView.keepScreenOn = (skylineVisible && MeloXSettingsRuntime.skylineKeepsScreenAwake) || when (MeloXSettingsRuntime.screenAwakeMode) {
             MeloXScreenAwakeMode.Disabled -> false
             MeloXScreenAwakeMode.Player -> true
-            MeloXScreenAwakeMode.Lyrics -> page == MeloXNowPlayingPage.Lyrics
+            MeloXScreenAwakeMode.Lyrics -> lyricPage
             MeloXScreenAwakeMode.HiddenLyricsInterface ->
-                page == MeloXNowPlayingPage.Lyrics && lyricsInterfaceHidden
+                lyricPage && hiddenLyrics
         }
         onDispose { hostView.keepScreenOn = previous }
     }
@@ -876,30 +881,21 @@ fun MeloXIOSNowPlayingSharedHost(
         !transitionInFlight && !orientationBusy && !showLandscapeSkyline &&
         !showActions && !retainActions && !showQuality && !actionsOverlayVisible &&
         !state.showOutputPicker && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(tabletIdle, canIdle, tabletIdle.touchGeneration, tabletIdle.pressed) {
-        if (canIdle && tabletIdle.pressed) return@LaunchedEffect
-        tabletIdle.hidden = false
-        if (canIdle) {
-            delay(10_000L)
-            tabletIdle.hidden = true
-        }
+    LyricsIdleTimeout(canIdle, tabletIdle.activity, visible = !tabletIdle.hidden) {
+        tabletIdle.hidden = !it
     }
+    val wakeTablet = canIdle && tabletIdle.hidden
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { hostCoordsState.value = it }
-            .then(if (!canIdle) Modifier else Modifier.pointerInput(tabletIdle) {
-                try {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        tabletIdle.pressed = true
-                        while (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }) Unit
-                        tabletIdle.pressed = false
-                        tabletIdle.touchGeneration++
-                    }
-                } finally {
-                    tabletIdle.pressed = false
-                }
+            .meloXUserActivityPing(canIdle, tabletIdle.activity,
+                if (wakeTablet) ({ tabletIdle.hidden = false }) else null)
+            .then(if (!wakeTablet) Modifier else Modifier.semantics {
+                customActions = listOf(CustomAccessibilityAction("显示播放控制") {
+                    tabletIdle.hidden = false
+                    true
+                })
             })
             .pointerInput(Unit) {
                 awaitPointerEventScope {
@@ -1514,12 +1510,6 @@ fun MeloXIOSNowPlayingSharedHost(
                     closingIntent = closingIntent,
                     usingDock = usingDock,
                 )
-            }
-            // Above both the scene and the independent artwork hit area.
-            if (canIdle && tabletIdle.hidden) {
-                Box(Modifier.fillMaxSize().clickable(
-                    interactionSource = null, indication = null, onClickLabel = "显示播放控制",
-                ) { tabletIdle.touchGeneration++ })
             }
         }
 

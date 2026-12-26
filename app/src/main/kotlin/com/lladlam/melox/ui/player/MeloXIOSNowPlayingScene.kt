@@ -357,7 +357,7 @@ internal fun MeloXIOSNowPlayingScene(
         warmupDone = true
     }
     var showsLyricsControls by remember(state.mediaId) { mutableStateOf(true) }
-    val lyricsControlsActivity = remember(state.mediaId) { PhoneLyricsActivity() }
+    val lyricsControlsActivity = remember(state.mediaId) { LyricsIdleActivity() }
     val bottomControlsAutoHide = page == MeloXNowPlayingPage.Lyrics
     val editingComment = page == MeloXNowPlayingPage.Comments &&
         WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -390,7 +390,7 @@ internal fun MeloXIOSNowPlayingScene(
     LaunchedEffect(page) {
         showsLyricsControls = true
     }
-    PhoneLyricsTimeout(
+    LyricsIdleTimeout(
         enabled = bottomControlsAutoHide && !isLandscape && lyricsActive,
         activity = lyricsControlsActivity,
         visible = showsLyricsControls,
@@ -1214,7 +1214,12 @@ private fun MeloXIOSLandscapeNowPlayingScene(
     //   两块一起淡出、一起被歌词点按 / 滑动唤出，与竖屏那份 `showsLyricsControls`
     //   同一套语义（竖屏它还管底部控件条）。
     var showsInterface by remember(state.mediaId) { mutableStateOf(true) }
-    val landscapeInterfaceActivity = remember(state.mediaId) { PhoneLyricsActivity() }
+    val landscapeIdle = LocalTabletLyricsIdle.current
+    DisposableEffect(landscapeIdle, showsInterface, twoPane, page) {
+        landscapeIdle?.landscapeHidden = !twoPane && !showsInterface && page == MeloXNowPlayingPage.Lyrics
+        onDispose { landscapeIdle?.landscapeHidden = false }
+    }
+    val landscapeInterfaceActivity = remember(state.mediaId) { LyricsIdleActivity() }
 
     fun select(destination: MeloXNowPlayingPage) {
         landscapeInterfaceActivity.ping()
@@ -1237,7 +1242,7 @@ private fun MeloXIOSLandscapeNowPlayingScene(
     LaunchedEffect(page) {
         showsInterface = true
     }
-    PhoneLyricsTimeout(
+    LyricsIdleTimeout(
         enabled = !twoPane && page == MeloXNowPlayingPage.Lyrics && lyricsActive &&
             com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail != true,
         activity = landscapeInterfaceActivity,
@@ -2480,16 +2485,25 @@ private fun MeloXPlaybackUiState.transitionDisplayArtist(): String =
 internal val LocalLyricsIdleBlocked = androidx.compose.runtime.compositionLocalOf { false }
 
 // A generation also distinguishes a quick press + release within one frame.
-private class PhoneLyricsActivity {
+internal class LyricsIdleActivity {
     var held = false
+        private set
     val generation = MutableStateFlow(0L)
     fun ping() { generation.value++ }
+    fun press() { held = true; ping() }
+    fun release() {
+        if (!held) return
+        held = false
+        ping()
+    }
+
+    fun canHide(start: Long) = !held && generation.value == start
 }
 
 @Composable
-private fun PhoneLyricsTimeout(
+internal fun LyricsIdleTimeout(
     enabled: Boolean,
-    activity: PhoneLyricsActivity,
+    activity: LyricsIdleActivity,
     visible: Boolean,
     scrub: MeloXScrubPreviewState? = null,
     onVisible: (Boolean) -> Unit,
@@ -2503,31 +2517,33 @@ private fun PhoneLyricsTimeout(
             return@LaunchedEffect
         }
         if (!visible) return@LaunchedEffect
-        activity.generation.collectLatest {
+        activity.generation.collectLatest { start ->
             if (activity.held) return@collectLatest
             while (scrub?.previewPositionMs != null) {
                 if (scrub.isStale(10_000L)) scrub.clear() else delay(200)
             }
             delay(timeout)
-            if (!activity.held && scrub?.previewPositionMs == null) onVisible(false)
+            if (!activity.canHide(start)) return@collectLatest
+            // A non-touch seek can start after the timer was armed.
+            if (scrub?.previewPositionMs != null) activity.ping() else onVisible(false)
         }
     }
 }
 
 // Observe press/release, not every scroll frame. Only claim a stationary wake-up tap.
-private fun Modifier.meloXUserActivityPing(
+internal fun Modifier.meloXUserActivityPing(
     enabled: Boolean,
-    activity: PhoneLyricsActivity,
+    activity: LyricsIdleActivity,
     wake: (() -> Unit)?,
 ): Modifier {
     if (!enabled) return this
     return pointerInput(activity, wake != null) {
-        try {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                activity.held = true
-                activity.ping()
-                var tap = wake != null
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            activity.press()
+            // awaitEachGesture can catch cancellation without leaving pointerInput.
+            try {
+                var tap = wake != null && !down.isConsumed
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.singleOrNull()
@@ -2540,20 +2556,17 @@ private fun Modifier.meloXUserActivityPing(
                         wake?.invoke()
                     }
                 } while (event.changes.any { it.pressed })
-                activity.held = false
-                activity.ping()
+            } finally {
+                activity.release()
             }
-        } finally {
-            activity.held = false
-            activity.ping()
         }
     }
 }
 
 internal class TabletLyricsIdle {
     var mounted by mutableStateOf(false)
-    var pressed by mutableStateOf(false)
-    var touchGeneration by mutableIntStateOf(0)
+    val activity = LyricsIdleActivity()
+    var landscapeHidden by mutableStateOf(false)
     var hidden by mutableStateOf(false)
 }
 

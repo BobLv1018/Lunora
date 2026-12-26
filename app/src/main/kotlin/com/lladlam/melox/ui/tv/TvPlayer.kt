@@ -64,32 +64,58 @@ private fun tvTime(ms: Long): String {
     return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
 
+internal class TvSeekPreview(private val length: Long) {
+    var position by mutableLongStateOf(-1L)
+        private set
+    private var owner = 0
+
+    fun press(direction: Int, current: Long) {
+        owner = direction
+        val base = if (position >= 0) position else current.coerceIn(0, length)
+        position = if (direction < 0) (base - 10_000L).coerceAtLeast(0L)
+            else base + minOf(length - base, 10_000L)
+    }
+
+    fun release(direction: Int): Long? {
+        if (owner != direction || position < 0L) return null
+        return position.also { cancel() }
+    }
+
+    fun cancel() {
+        position = -1L
+        owner = 0
+    }
+}
+
 @Composable
 private fun TvProgress(state: MeloXPlaybackUiState, focus: TvFocus) {
     val length = state.durationMs
     val accent = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = .19f)
     var seeking by remember(length > 0L) { mutableStateOf(false) }
-    var preview by remember(state.mediaId, length) { mutableLongStateOf(-1L) }
+    val preview = remember(state.mediaId, length) { TvSeekPreview(length.coerceAtLeast(0L)) }
+    val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused, preview) { if (!windowFocused) preview.cancel() }
     val position by remember(state, state.mediaId, length) { derivedStateOf {
-        if (preview >= 0L) preview else state.positionMs.coerceIn(0L, length.coerceAtLeast(0L))
+        if (preview.position >= 0L) preview.position else state.positionMs.coerceIn(0L, length.coerceAtLeast(0L))
     } }
     val second by remember(state, state.mediaId, length) { derivedStateOf { position / 1000 } }
     val keys = if (length <= 0L) Modifier else Modifier
         .focusProperties { down = focus.nowPlaying }
-        .onFocusChanged { seeking = it.isFocused; if (!seeking) preview = -1L }
+        .onFocusChanged { seeking = it.isFocused; if (!seeking) preview.cancel() }
         .onPreviewKeyEvent { key ->
             val direction = when (key.key) {
                 Key.DirectionLeft -> -1
                 Key.DirectionRight -> 1
                 else -> return@onPreviewKeyEvent false
             }
-            if (key.type == KeyEventType.KeyDown) {
-                preview = (position + direction * 10_000L).coerceIn(0L, length)
-            } else if (key.type == KeyEventType.KeyUp && preview >= 0L) {
+            if (!windowFocused || key.nativeKeyEvent.isCanceled) {
+                preview.cancel()
+            } else if (key.type == KeyEventType.KeyDown) {
+                preview.press(direction, position)
+            } else if (key.type == KeyEventType.KeyUp) {
                 // A held key previews locally and issues at most one actual seek on release.
-                state.seekTo(preview)
-                preview = -1L
+                preview.release(direction)?.let { state.seekTo(it) }
             }
             true
         }.focusable()
@@ -176,7 +202,7 @@ internal fun TvPlayer(state: MeloXPlaybackUiState, focus: TvFocus, flight: TvFli
             val dock = maxOf(height * .23f, 120.dp)
             LaunchedEffect(focus, windowFocused, focused, flight.active, immersive) {
                 if (immersive) restoreControls = true
-                if (!flight.active || immersive || (focused && !restoreControls)) return@LaunchedEffect
+                if (!windowFocused || !flight.active || immersive || (focused && !restoreControls)) return@LaunchedEffect
                 repeat(8) {
                     withFrameNanos { }
                     if (focus.nowPlaying.tryFocus()) {
@@ -291,21 +317,21 @@ internal fun TvPlayer(state: MeloXPlaybackUiState, focus: TvFocus, flight: TvFli
                 .pointerInput(Unit) { detectTapGestures { immersive = false } }
                 .semantics { contentDescription = "沉浸歌词，按确认返回控制条" }
                 .onPreviewKeyEvent { event ->
-                    if (manual && (event.key == Key.DirectionDown || event.key == Key.DirectionUp)) {
+                    if (manual && lines.isNotEmpty() && (event.key == Key.DirectionDown || event.key == Key.DirectionUp)) {
                         if (event.type == KeyEventType.KeyDown) read(event.key)
                         return@onPreviewKeyEvent true
                     }
                     when (event.key) {
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
                         Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> {
-                            if (event.type == KeyEventType.KeyUp) immersive = false
+                            if (event.type == KeyEventType.KeyUp && !event.nativeKeyEvent.isCanceled) immersive = false
                             true
                         }
                         else -> false
                     }
                 }.focusable())
             LaunchedEffect(windowFocused, flight.active) {
-                if (flight.active) {
+                if (flight.active && windowFocused) {
                     repeat(8) {
                         withFrameNanos { }
                         if (returnKeys.tryFocus()) return@LaunchedEffect
