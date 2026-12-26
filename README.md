@@ -2,7 +2,7 @@
 
 Lunora 包含 Android 音乐播放器和 [Windows 桌面版](windows/README.md)。两端分别构建，各自保留本地曲库。
 
-## Windows 桌面版 0.3.0
+## Windows 桌面版 0.3.1
 
 在 Windows x64 上安装 .NET 10 SDK 或兼容的更新版 SDK。Windows 项目单独还原 WinUI、Windows App SDK 和 SQLite，无需安装 Android 工具链。在仓库根目录运行以下命令。
 

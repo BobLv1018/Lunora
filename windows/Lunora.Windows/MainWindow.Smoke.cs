@@ -164,6 +164,13 @@ public sealed partial class MainWindow
         {
             OpenOfficial(service, service.Profile());
             await browserLoad;
+            await Web.SimulateHeader(true);
+            for (int i = 0; i < 35 && !online.Contains(service); i++) await Task.Delay(100);
+            if (!online.Contains(service) || HeaderAccount.Text != "已登录") throw new InvalidOperationException("Login detection failed.");
+            await Web.SimulateHeader(false);
+            for (int i = 0; i < 65 && online.Contains(service); i++) await Task.Delay(100);
+            if (online.Contains(service)) throw new InvalidOperationException("Logout detection failed.");
+            File.AppendAllText(Report, $"{service} dynamic sign-in and sign-out OK\n");
             var initialLoad = browserLoad;
             Back();
             if (WebBar.Visibility != Visibility.Visible || Web.Address != service.Profile())

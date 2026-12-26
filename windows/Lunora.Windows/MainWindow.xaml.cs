@@ -68,6 +68,7 @@ public sealed partial class MainWindow : Window
         player.Played += RecordPlay;
         player.Started += CloseSite;
         Web.CloseRequested += CloseSite;
+        Web.SessionChanged += UpdateWebsite;
         player.Failed += () => Notify(CurrentTrack?.Remote == true
             ? "无法播放服务器歌曲。请检查网络、账号权限和媒体格式，或刷新音乐库。"
             : "无法播放这首歌曲。请检查文件是否仍可访问，以及系统是否支持该格式。", InfoBarSeverity.Error);
