@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="318" viewBox="0 0 520 318">
+  <defs>
+    <linearGradient id="disc" x1=".2" y1=".1" x2=".86" y2=".83">
+      <stop stop-color="#14132E"/><stop offset=".25" stop-color="#393855"/><stop offset=".42" stop-color="#18182C"/>
+      <stop offset=".71" stop-color="#10101F"/><stop offset=".85" stop-color="#38344A"/><stop offset="1" stop-color="#100F20"/>
+    </linearGradient>
+    <linearGradient id="label" x2="1" y2="1">
+      <stop stop-color="#FFB98E"/><stop offset=".55" stop-color="#FD597D"/><stop offset="1" stop-color="#9835CE"/>
+    </linearGradient>
+    <linearGradient id="sky" x1=".2" y1=".02" x2=".7" y2="1">
+      <stop stop-color="#5645BC"/><stop offset=".32" stop-color="#D679BF"/>
+      <stop offset=".55" stop-color="#FF9C95"/><stop offset=".78" stop-color="#FFCF95"/><stop offset="1" stop-color="#FF9973"/>
+    </linearGradient>
+    <linearGradient id="hills" x1=".6" y1="0" x2=".4" y2="1">
+      <stop stop-color="#CD6CC4"/><stop offset="1" stop-color="#8636A7"/>
+    </linearGradient>
+    <linearGradient id="mountain" x1=".7" y1=".1" x2=".3" y2="1">
+      <stop stop-color="#7043AE"/><stop offset="1" stop-color="#322665"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="1" y1="0" x2="0" y2=".55">
+      <stop stop-color="#5F3DA4"/><stop offset="1" stop-color="#171B45"/>
+    </linearGradient>
+    <linearGradient id="shine">
+      <stop stop-color="#171324" stop-opacity=".18"/><stop offset=".38" stop-color="white" stop-opacity=".12"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(333 160)">
+    <circle r="149" fill="#100E25" opacity=".24" cy="7"/>
+    <circle r="148" fill="url(#disc)" stroke="#7E77AF" stroke-width="1"/>
+    <g fill="none" stroke="#C3BDEB" stroke-width=".6" opacity=".23">
+      <circle r="61"/>
+      <circle r="62.9"/>
+      <circle r="64.8"/>
+      <circle r="66.7"/>
+      <circle r="68.6"/>
+      <circle r="70.5"/>
+      <circle r="72.4"/>
+      <circle r="74.3"/>
+      <circle r="76.2"/>
+      <circle r="78.1"/>
+      <circle r="80"/>
+      <circle r="81.9"/>
+      <circle r="83.8"/>
+      <circle r="85.7"/>
+      <circle r="87.6"/>
+      <circle r="89.5"/>
+      <circle r="91.4"/>
+      <circle r="93.3"/>
+      <circle r="95.19999999999999"/>
+      <circle r="97.1"/>
+      <circle r="99"/>
+      <circle r="100.9"/>
+      <circle r="102.8"/>
+      <circle r="104.69999999999999"/>
+      <circle r="106.6"/>
+      <circle r="108.5"/>
+      <circle r="110.4"/>
+      <circle r="112.3"/>
+      <circle r="114.19999999999999"/>
+      <circle r="116.1"/>
+      <circle r="118"/>
+      <circle r="119.9"/>
+      <circle r="121.8"/>
+      <circle r="123.69999999999999"/>
+      <circle r="125.6"/>
+      <circle r="127.5"/>
+      <circle r="129.39999999999998"/>
+      <circle r="131.3"/>
+      <circle r="133.2"/>
+      <circle r="135.1"/>
+      <circle r="137"/>
+      <circle r="138.89999999999998"/>
+      <circle r="140.8"/>
+      <circle r="142.7"/>
+    </g>
+    <g fill="none" stroke="#09091B" stroke-width="2" opacity=".75">
+      <circle r="76"/><circle r="99"/><circle r="121"/><circle r="137"/>
+    </g>
+    <circle r="54" fill="url(#label)"/>
+    <circle r="48" stroke="white" fill="none" opacity=".6"/>
+    <circle r="7" fill="#231B3A"/>
+  </g>
+  <g transform="translate(42 29) rotate(-9 130 130)">
+    <rect x="3" y="9" width="264" height="264" rx="9" fill="#181536" opacity=".25"/>
+    <rect x="2" y="5" width="262" height="262" rx="8" fill="#181536" opacity=".3"/>
+    <rect width="260" height="260" rx="6" fill="url(#sky)"/>
+    <circle cx="161" cy="116" r="46" fill="#FFF0BF"/>
+    <path fill="url(#hills)" d="M0 114Q35 128 55 151T101 170Q130 160 166 148T215 121T260 100V253H0Z"/>
+    <path fill="url(#mountain)" d="M0 97C63 113 84 178 139 181S217 137 260 148V254H0Z"/>
+    <path fill="#E58BC4" d="M0 146C79 126 101 217 184 185Q212 177 260 185V251H0Z"/>
+    <path fill="url(#wave)" d="M0 180C48 171 75 219 148 202S219 154 260 148V254Q260 260 254 260H6Q0 260 0 254Z"/>
+    <path fill="#171632" d="M0 206Q41 179 126 212C186 236 235 201 260 197V254Q260 260 254 260H6Q0 260 0 254Z"/>
+    <rect width="12" height="260" rx="5" fill="url(#shine)"/>
+    <rect width="259" height="259" x=".5" y=".5" rx="6" stroke="white" opacity=".25" fill="none"/>
+    <g fill="#FFEDD1">
+      <circle cx="77" cy="52" r="1.4"/><circle cx="199" cy="40" r="1.4"/><circle cx="121" cy="33" r="1.1"/>
+      <path d="M60 68l1.4 5.6L67 75l-5.6 1.4L60 82l-1.4-5.6L53 75l5.6-1.4zM217 70l1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/>
+    </g>
+  </g>
+</svg>

@@ -1,5 +1,15 @@
 # Lunora 项目地图
 
+## Windows 桌面端
+
+独立入口 [windows/Lunora.slnx](windows/Lunora.slnx) 使用 .NET 10、WinUI 3、Windows App SDK 和 SQLite。与 Android 项目共用仓库、品牌与单页播放器交互约定。Android 的 Content URI、Media3 和系统权限不能直接迁移到桌面，两个平台各自保存本地数据。Windows 工程不加入 Gradle 构建。
+
+- `Lunora.Core` 负责曲目、SQLite 索引、队列和行级歌词时间轴。按路径去重，重新导入更新标签并保留收藏及历史。
+- `Lunora.Windows` 的主窗口管理导航，`LocalMusic` 读取用户选择的文件，`PlaybackService` 持有唯一的 Windows MediaPlayer。底栏、队列、歌词和系统媒体键使用同一会话。切歌时用请求序号丢弃过期的文件读取和媒体回调。
+- `Lunora.Tests` 对核心层执行离线测试。构建、隔离界面验证及发布见 [Windows 说明](windows/README.md)。
+
+## Android
+
 平板导航与播放器分开布局。左侧导航复用竖向玻璃组件，底部使用 DockedChrome 的 playerOnly 模式。调整高度时同步检查 MeloXListDetailLayout 的内容留白。
 
 平板默认整窗单页，左侧导航由 `tabletRail` 独立控制，详情页与播放器遵循 `LunoraViewport.singlePageTablet`。布局基于实际窗口与设备最小宽度，区分 Android 多窗口和物理铰链，不按具体机型硬编码。详见 [多端说明](docs/multi-device.md)。

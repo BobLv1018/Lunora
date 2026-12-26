@@ -1,5 +1,19 @@
 # Lunora
 
+Lunora 包含 Android 音乐播放器和 [Windows 桌面版](windows/README.md)。两端分别构建，各自保留本地曲库。
+
+## Windows 桌面版 0.1.0
+
+在 Windows x64 上安装 .NET 10 SDK 或兼容的更新版 SDK。Windows 项目单独还原 WinUI、Windows App SDK 和 SQLite，无需安装 Android 工具链。在仓库根目录运行以下命令。
+
+```powershell
+dotnet build windows/Lunora.slnx -c Release
+dotnet test windows/Lunora.Tests -c Release
+dotnet run --project windows/Lunora.Windows -c Release
+```
+
+首次启动选择音乐文件夹或拖入本地文件。查看[使用方法、环境、验证和打包说明](windows/README.md)。
+
 ## 开发接续 · 0.10.30
 
 先阅读 [开发约定](AGENTS.md)、[架构](PROJECT_CONTEXT.md)、[进度](DEVELOPMENT_STATUS.md)、[任务](TODO.md) 和 [变更](CHANGELOG.md)。以项目根目录为工作目录。源码同步不包含用户手机上的数据、音乐或签名。

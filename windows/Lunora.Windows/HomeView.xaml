@@ -1,0 +1,112 @@
+<UserControl
+    x:Class="Lunora.Desktop.HomeView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="14">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState>
+                    <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="720"/></VisualState.StateTriggers>
+                </VisualState>
+                <VisualState>
+                    <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0"/></VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="Art.Visibility" Value="Collapsed"/>
+                        <Setter Target="BannerText.(Grid.ColumnSpan)" Value="2"/>
+                        <Setter Target="BannerText.Margin" Value="22,24"/>
+                        <Setter Target="LibraryCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="LikedCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="QueueCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="LikedCard.(Grid.Row)" Value="1"/>
+                        <Setter Target="QueueCard.(Grid.Row)" Value="2"/>
+                        <Setter Target="LibraryCard.(Grid.ColumnSpan)" Value="3"/>
+                        <Setter Target="LikedCard.(Grid.ColumnSpan)" Value="3"/>
+                        <Setter Target="QueueCard.(Grid.ColumnSpan)" Value="3"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Grid MinHeight="224" CornerRadius="8" ColumnDefinitions="1.2*,*">
+            <Grid.Background>
+                <LinearGradientBrush StartPoint="0,0.2" EndPoint="1,0.8">
+                    <GradientStop Color="#222043"/>
+                    <GradientStop Offset=".46" Color="#443065"/>
+                    <GradientStop Offset=".78" Color="#9B5886"/>
+                    <GradientStop Offset="1" Color="#F19B91"/>
+                </LinearGradientBrush>
+            </Grid.Background>
+            <Image x:Name="Art" Source="ms-appx:///Assets/Record.svg" Grid.Column="1"
+                   Stretch="Uniform" MaxHeight="248" Margin="0,12,8,12" AutomationProperties.AccessibilityView="Raw"/>
+            <StackPanel x:Name="BannerText" VerticalAlignment="Center" Spacing="8" Margin="32,30,0,30"
+                        HorizontalAlignment="Left" MaxWidth="420" RequestedTheme="Dark">
+                <TextBlock x:Name="Greeting" Text="将音乐添加到 Lunora" Foreground="White"
+                           Style="{StaticResource TitleTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="Hint" Text="选择本地音乐，或将文件拖到此窗口。" Foreground="#EBFFFFFF"
+                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,16,0,0">
+                    <Button Padding="16,8" Click="PrimaryClick" RequestedTheme="Light">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon x:Name="PrimaryIcon" FontSize="16" Glyph="&#xE8F4;"/>
+                            <TextBlock x:Name="PrimaryLabel" Text="添加文件夹"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Content="选择文件" Padding="16,8" Click="ChooseFiles"/>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+        <TextBlock Text="我的音乐" Style="{StaticResource SectionTitle}"/>
+        <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="0">
+            <Button x:Name="LibraryCard" Grid.Column="0" Click="OpenSection" Tag="Library" Style="{StaticResource LibraryButton}" Margin="0,0,0,6">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Border Width="44" Height="44" CornerRadius="6">
+                        <Border.Background>
+                            <LinearGradientBrush EndPoint="1,1">
+                                <GradientStop Color="#2D9DDB"/><GradientStop Offset="1" Color="#4059CC"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <FontIcon Foreground="White" Glyph="&#xE8D6;" FontSize="21"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="音乐库" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="LibraryCount" Style="{StaticResource Caption}"/>
+                    </StackPanel>
+                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </Grid>
+            </Button>
+            <Button x:Name="LikedCard" Grid.Column="1" Click="OpenSection" Tag="Favorites" Style="{StaticResource LibraryButton}" Margin="0,0,0,6">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Border Width="44" Height="44" CornerRadius="6">
+                        <Border.Background>
+                            <LinearGradientBrush EndPoint="1,1">
+                                <GradientStop Color="#FF866B"/><GradientStop Offset="1" Color="#CE267B"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <FontIcon Foreground="White" Glyph="&#xEB52;" FontSize="21"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="我喜欢的" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="LikedCount" Style="{StaticResource Caption}"/>
+                    </StackPanel>
+                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </Grid>
+            </Button>
+            <Button x:Name="QueueCard" Grid.Column="2" Click="OpenSection" Tag="Queue" Style="{StaticResource LibraryButton}" Margin="0,0,0,6">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Border Width="44" Height="44" CornerRadius="6">
+                        <Border.Background>
+                            <LinearGradientBrush EndPoint="1,1">
+                                <GradientStop Color="#AF7FEE"/><GradientStop Offset="1" Color="#594CC3"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <FontIcon Foreground="White" Glyph="&#xE90B;" FontSize="21"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="播放队列" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="QueueCount" Style="{StaticResource Caption}"/>
+                    </StackPanel>
+                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </Grid>
+            </Button>
+        </Grid>
+    </StackPanel>
+</UserControl>

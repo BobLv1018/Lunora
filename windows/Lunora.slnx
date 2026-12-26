@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Lunora.Core/Lunora.Core.csproj" />
+  <Project Path="Lunora.Windows/Lunora.Windows.csproj" />
+  <Project Path="Lunora.Tests/Lunora.Tests.csproj" />
+</Solution>

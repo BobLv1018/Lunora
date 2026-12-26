@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <!-- Adapted from the project's drawable/brand_radiance.xml and brand_mark.xml. -->
+  <defs>
+    <linearGradient id="radiance" x1=".1" y1="0" x2=".9" y2="1">
+      <stop stop-color="#FF785F"/><stop offset=".48" stop-color="#F33569"/><stop offset="1" stop-color="#A02EC0"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="24" fill="url(#radiance)"/>
+  <g fill="white" transform="translate(-13.5 -13.5) scale(1.25)">
+    <path d="M29.5,47 A4,4 0,0 1,37.5,47 V61 A4,4 0,0 1,29.5,61 Z"/>
+    <path d="M42,37 A4.5,4.5 0,0 1,51,37 V64.6 C51,66 52.5,66.8 53.7,66 L70,55.4 Q72.1,54 70,52.6 L57.9,44.7 A4.5,4.5 0,0 1,62.8,37.15 L75.3,45.35 C81.8,49.6 81.8,58.4 75.3,62.65 L56.65,74.8 C50.4,78.9 42,74.5 42,66.8 Z"/>
+  </g>
+</svg>
