@@ -60,6 +60,9 @@ internal class MeloXLanServer(
     private val scope: CoroutineScope,
     private val onTogetherEvent: ((JSONObject) -> Unit)? = null,
     private val onTogetherChanged: ((Boolean) -> Unit)? = null,
+    private val onReception: (LanReception?) -> Unit = {},
+    private val discoverable: Boolean = true,
+    private val mayReceive: () -> Boolean = { true },
 ) {
     @Volatile private var controlPort: Int = identity.port
     @Volatile private var running = false
@@ -71,6 +74,9 @@ internal class MeloXLanServer(
     private val pendingHandshakes = java.util.concurrent.atomic.AtomicInteger(0)
     private val pinFailures = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val pinLockedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    @Volatile private var castClient: Client? = null
+    @Volatile private var receiving: LanReception? = null
+    private var castToken = ""
     @Volatile private var togetherClient: Client? = null
     @Volatile private var togetherQueue: List<MeloXLanTrack> = emptyList()
     @Volatile private var togetherIndex: Int = 0
@@ -93,10 +99,9 @@ internal class MeloXLanServer(
         identity.port = controlPort
         serverSocket = socket
         acceptJob = scope.launch(Dispatchers.IO) { acceptLoop(socket) }
-        discovery = MeloXLanDiscoveryResponder(
+        if (discoverable) discovery = MeloXLanDiscoveryResponder(
             identity = identity,
             controlPort = { controlPort },
-            snapshot = { host.snapshot() },
             isTrusted = { identity.isTrusted(it) },
         ).also { it.start() }
         eventJob = scope.launch {
@@ -129,6 +134,56 @@ internal class MeloXLanServer(
 
     fun port(): Int = controlPort
 
+    fun revoke(id: String) {
+        clients.filter { it.deviceId == id }.forEach { it.close() }
+    }
+
+    @Synchronized private fun beginCast(client: Client, format: MeloXLanCastFormat): MeloXLanCastHandshake? {
+        if (!running || client !in clients || !mayReceive() || togetherClient != null ||
+            (castClient != null && castClient !== client)) return null
+        if (castClient === client) endCast(client)
+        val handshake = host.startCast(format) ?: return null
+        castClient = client
+        castToken = handshake.token
+        receiving = LanReception(client.deviceName, format)
+        onReception(receiving)
+        return handshake
+    }
+
+    @Synchronized private fun updateCast(client: Client, event: JSONObject) {
+        val session = receiving ?: return
+        if (castClient !== client || event.optString("event") != "cast.info") return
+        val track = MeloXLanPlayback.fromJson(event.optJSONObject("state") ?: return)
+        receiving = session.copy(track = track.copy(artworkUrl = null, trackId = null,
+            title = track.title.take(512), artist = track.artist.take(512), album = track.album.take(512)),
+            together = event.optBoolean("together"), level = event.optInt("level", 100).coerceIn(0, 100))
+        onReception(receiving)
+    }
+
+    @Synchronized private fun endCast(client: Client?, token: String? = null, notify: Boolean = false): Boolean {
+        if (client == null || client !== castClient || (token != null && token != castToken)) return false
+        val old = castToken
+        castClient = null
+        castToken = ""
+        receiving = null
+        onReception(null)
+        host.stopCast()
+        if (notify) scope.launch(Dispatchers.IO) {
+            client.send(JSONObject().put("type", "event").put("event", "cast.stopped").put("castToken", old))
+        }
+        return true
+    }
+
+    fun stopCastSession(token: String? = null) = endCast(castClient, token, notify = true)
+
+    fun sendCastControl(command: String) {
+        val client = castClient ?: return
+        if (receiving?.together != true) return
+        scope.launch(Dispatchers.IO) {
+            if (castClient === client) client.sendRequest(JSONObject().put("action", "control").put("command", command))
+        }
+    }
+
     fun hasTogether(): Boolean = togetherClient != null
 
     fun stopTogetherSession() {
@@ -156,6 +211,7 @@ internal class MeloXLanServer(
     }
 
     private fun bindControlSocket(): ServerSocket? {
+        if (!discoverable) return ServerSocket(0, 8, java.net.InetAddress.getByName("127.0.0.1"))
         for (offset in 0..9) {
             val candidate = identity.port + offset
             if (candidate > 65535) break
@@ -197,7 +253,7 @@ internal class MeloXLanServer(
                         JSONObject()
                             .put("type", "event")
                             .put("event", "state")
-                            .put("state", host.snapshot().toJson()),
+                            .put("state", host.snapshot().copy(artworkUrl = null, trackId = null).toJson()),
                     )
                 } finally {
                     pendingHandshakes.decrementAndGet()
@@ -207,28 +263,29 @@ internal class MeloXLanServer(
     }
 
     private fun broadcastState() {
-        val state = host.snapshot().toJson()
-        clients.forEach { client ->
-            client.send(
-                JSONObject()
-                    .put("type", "event")
-                    .put("event", "state")
-                    .put("state", state),
-            )
-        }
-        togetherClient?.takeIf { togetherSession.isNotEmpty() }?.let { client ->
-            client.send(
-                JSONObject()
-                    .put("type", "event")
-                    .put("event", "together.status")
-                    .put("sessionId", togetherSession).put("generation", togetherGeneration)
-                    .put("state", state),
-            )
-        }
+        val state = host.snapshot().copy(artworkUrl = null, trackId = null).toJson()
+        clients.forEach { it.publish(state) }
     }
 
     private inner class Client(private val socket: Socket) {
         private val closed = AtomicBoolean(false)
+        private val publishing = AtomicBoolean(false)
+
+        // A slow control socket must not block heartbeats or alignment for other rooms.
+        fun publish(state: JSONObject) {
+            if (!publishing.compareAndSet(false, true)) return
+            scope.launch(Dispatchers.IO) {
+                try {
+                    if (!send(JSONObject().put("type", "event").put("event", "state").put("state", state))) {
+                        close()
+                    } else if (togetherClient === this@Client && togetherSession.isNotEmpty()) {
+                        send(JSONObject().put("type", "event").put("event", "together.status")
+                            .put("sessionId", togetherSession).put("generation", togetherGeneration)
+                            .put("state", state))
+                    }
+                } finally { publishing.set(false) }
+            }
+        }
         private val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
         private val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8))
         var deviceId: String = ""
@@ -255,15 +312,33 @@ internal class MeloXLanServer(
                 deviceId = message.optString("deviceId")
                 deviceName = message.optString("deviceName").ifBlank { "Lunora" }
                 platform = message.optString("platform")
-                if (deviceId.isBlank()) return false
-                trusted = identity.isTrusted(deviceId)
-                // Discovery broadcasts every device ID, so an ID alone is public
-                // information and cannot authenticate a new socket. Trusted peers
-                // skip the trust prompt, not the PIN proof.
+                if (deviceId.isBlank() || deviceId.length > 128) return false
+                deviceName = deviceName.take(80)
+                platform = platform.take(32)
                 var authenticated = false
                 var attempts = 0
                 while (!authenticated && attempts < 5) {
-                    if (message.optString("pin") == identity.pin) {
+                    val pinOk = message.optString("pin") == identity.pin
+                    val key = message.optString("pairKey")
+                    val returning = key.isNotEmpty() && key == identity.peerKey(deviceId)
+                    if (pinOk || returning) {
+                        val keys = if (key.isNotEmpty()) identity.signingKey() else null
+                        if (keys != null) {
+                            val nonce = LanPairing.nonce()
+                            val ours = LanPairing.publicKey(keys)
+                            val exchange = LanPairing.Exchange(deviceId, identity.deviceId, key, ours,
+                                message.optString("pairNonce"), nonce)
+                            if (!send(JSONObject().put("type", "pair_challenge").put("pairKey", ours)
+                                    .put("pairNonce", nonce).put("proof", exchange.sign(keys, true)))) return false
+                            val reply = readJson() ?: return false
+                            if (reply.optString("type") != "pair_response" || !exchange.verify(reply.optString("proof"), false)) return false
+                            if (pinOk) identity.bind(deviceId, deviceName, platform, key)
+                            if (identity.peerKey(deviceId) != key) return false
+                            trusted = true
+                        } else if (!pinOk) {
+                            send(JSONObject().put("type", "auth_required"))
+                            return false
+                        }
                         authenticated = true
                         break
                     }
@@ -288,8 +363,8 @@ internal class MeloXLanServer(
                     message = readJson() ?: return false
                     if (message.optString("type") != "hello") return false
                     if (deviceId != message.optString("deviceId")) return false
-                    deviceName = message.optString("deviceName").ifBlank { deviceName }
-                    platform = message.optString("platform").ifBlank { platform }
+                    deviceName = message.optString("deviceName").ifBlank { deviceName }.take(80)
+                    platform = message.optString("platform").ifBlank { platform }.take(32)
                 }
                 if (!authenticated) {
                     send(JSONObject().put("type", "auth_failed").put("reason", "pin"))
@@ -311,7 +386,7 @@ internal class MeloXLanServer(
                         .put("deviceId", identity.deviceId)
                         .put("deviceName", identity.deviceName)
                         .put("platform", "android")
-                        .put("capabilities", JSONArray(listOf("control", "cast", "transfer", "together", MELOX_LAN_BARRIER)))
+                        .put("capabilities", JSONArray(lanCapabilities))
                         .put("port", controlPort),
                 )
                 socket.soTimeout = 0
@@ -329,7 +404,8 @@ internal class MeloXLanServer(
                     while (running && !closed.get()) {
                         val request = readJson() ?: break
                         if (request.optString("type") == "event") {
-                            if (togetherClient === this@Client) handleTogetherEvent(request)
+                            if (castClient === this@Client) updateCast(this@Client, request)
+                            else if (togetherClient === this@Client) handleTogetherEvent(request)
                         } else {
                             handle(request)
                         }
@@ -353,7 +429,13 @@ internal class MeloXLanServer(
                 val response = JSONObject().put("type", "response").put("id", id).apply(builder)
                 send(response)
             }
-            when (val action = request.optString("action")) {
+            val action = request.optString("action")
+            if ((castClient != null && action in listOf("transfer", "control", "together.start", "together.prepare")) ||
+                (togetherClient != null && togetherClient !== this && action in listOf("transfer", "control", "together.start", "together.prepare", "together.stop"))) {
+                respond { put("ok", false).put("error", "receiver_busy") }
+                return
+            }
+            when (action) {
                 "state" -> respond {
                     put("ok", true)
                     put("state", host.snapshot().toJson())
@@ -382,9 +464,7 @@ internal class MeloXLanServer(
                     }
                 }
                 "cast.start" -> {
-                    val handshake = host.startCast(
-                        MeloXLanCastFormat.fromJson(request.optJSONObject("format")),
-                    )
+                    val handshake = beginCast(this, MeloXLanCastFormat.fromJson(request.optJSONObject("format")))
                     if (handshake == null) {
                         respond { put("ok", false).put("error", "cast_unavailable") }
                     } else {
@@ -394,24 +474,11 @@ internal class MeloXLanServer(
                             put("castToken", handshake.token)
                             put("format", handshake.format.toJson())
                         }
-                        host.control("pause", null, null)
-                        clients.forEach {
-                            it.send(
-                                JSONObject()
-                                    .put("type", "event")
-                                    .put("event", "cast.started")
-                                    .put("port", handshake.port)
-                                    .put("format", handshake.format.toJson()),
-                            )
-                        }
                     }
                 }
                 "cast.stop" -> {
-                    host.stopCast()
-                    respond { put("ok", true) }
-                    clients.forEach {
-                        it.send(JSONObject().put("type", "event").put("event", "cast.stopped"))
-                    }
+                    val ok = endCast(this, request.optString("castToken").takeIf { it.isNotBlank() })
+                    respond { put("ok", ok) }
                 }
                 "together.start" -> {
                     preparation?.cancel()
@@ -469,6 +536,10 @@ internal class MeloXLanServer(
                     }
                 }
                 "together.stop" -> {
+                    if (togetherClient !== this) {
+                        respond { put("ok", false).put("error", "not_joined") }
+                        return
+                    }
                     preparation?.cancel()
                     togetherSession = ""
                     host.stopTogether()
@@ -537,6 +608,7 @@ internal class MeloXLanServer(
         fun close() {
             if (!closed.compareAndSet(false, true)) return
             clients.remove(this)
+            endCast(this)
             if (togetherClient === this) {
                 preparation?.cancel()
                 togetherSession = ""

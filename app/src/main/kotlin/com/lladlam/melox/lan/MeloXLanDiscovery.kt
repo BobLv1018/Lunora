@@ -32,7 +32,6 @@ internal fun localIpv4Address(): String? = lanInterfaces().firstOrNull()?.addres
 internal class MeloXLanDiscoveryResponder(
     private val identity: MeloXLanPreferences,
     private val controlPort: () -> Int,
-    private val snapshot: () -> MeloXLanPlayback,
     private val isTrusted: (String) -> Boolean,
 ) {
     @Volatile private var running = false
@@ -90,12 +89,10 @@ internal class MeloXLanDiscoveryResponder(
             .put("port", controlPort())
             .put("pinRequired", true)
             .put("trusted", trusted)
-            .put("capabilities", meloXJsonStringArray(listOf("control", "cast", "transfer", "together", MELOX_LAN_BARRIER)))
+            .put("capabilities", meloXJsonStringArray(lanCapabilities))
             .put("address", localIpv4Address().orEmpty())
             .put("nonce", message.optString("nonce").ifBlank { UUID.randomUUID().toString() })
-        // Playback state (title/artist/position) is personal data and is only
-        // announced to devices the user has explicitly paired with.
-        if (trusted) reply.put("state", snapshot().toJson())
+        // Playback details are sent only on the authenticated control connection.
         val bytes = reply.toString().toByteArray(Charsets.UTF_8)
         runCatching {
             socket.send(DatagramPacket(bytes, bytes.size, packet.address, packet.port))

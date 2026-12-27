@@ -50,7 +50,7 @@ internal class MeloXLanClient(
     @Volatile var capabilities: Set<String> = device.capabilities
         private set
 
-    suspend fun connect(pin: String? = null): MeloXLanConnectResult = withContext(Dispatchers.IO) {
+    suspend fun connect(pin: String? = null, rememberDevice: Boolean = true): MeloXLanConnectResult = withContext(Dispatchers.IO) {
         close()
         val created = Socket()
         socket = created
@@ -59,9 +59,10 @@ internal class MeloXLanClient(
             created.soTimeout = 5_000
             reader = BufferedReader(InputStreamReader(created.getInputStream(), Charsets.UTF_8))
             writer = BufferedWriter(OutputStreamWriter(created.getOutputStream(), Charsets.UTF_8))
-            val result = sendHello(pin)
+            val result = sendHello(pin, rememberDevice)
             if (result != MeloXLanConnectResult.Connected) return@withContext result
-            created.soTimeout = 0
+            // Upgraded peers broadcast state regularly, even when playback is paused.
+            created.soTimeout = if (LAN_NOW_PLAYING in capabilities) 15_000 else 0
             isConnected = true
             scope.launch(Dispatchers.IO) { readLoop() }
             MeloXLanConnectResult.Connected
@@ -73,7 +74,11 @@ internal class MeloXLanClient(
         }
     }
 
-    private fun sendHello(pin: String?): MeloXLanConnectResult {
+    private fun sendHello(pin: String?, rememberDevice: Boolean): MeloXLanConnectResult {
+        val known = identity.peerKey(device.deviceId)
+        val enroll = rememberDevice && !pin.isNullOrBlank()
+        val keys = if (enroll || (pin.isNullOrBlank() && known != null)) identity.signingKey() else null
+        val nonce = LanPairing.nonce()
         val hello = JSONObject()
             .put("type", "hello")
             .put("v", MELOX_LAN_VERSION)
@@ -82,13 +87,31 @@ internal class MeloXLanClient(
             .put("platform", "android")
             .put("appVersion", identity.appVersion)
         pin?.takeIf { it.isNotBlank() }?.let { hello.put("pin", it) }
+        if (keys != null) hello.put("pairKey", LanPairing.publicKey(keys)).put("pairNonce", nonce)
         if (!send(hello)) return MeloXLanConnectResult.Failed
-        val response = readJson() ?: return MeloXLanConnectResult.Failed
+        var response = readJson() ?: return MeloXLanConnectResult.Failed
+        var verified: String? = null
+        if (response.optString("type") == "pair_challenge") {
+            val peer = response.optString("pairKey")
+            if (keys == null || (!enroll && known != peer)) return MeloXLanConnectResult.PinRequired
+            val proof = runCatching {
+                val exchange = LanPairing.Exchange(identity.deviceId, device.deviceId, LanPairing.publicKey(keys),
+                    peer, nonce, response.optString("pairNonce"))
+                if (!exchange.verify(response.optString("proof"), true)) return MeloXLanConnectResult.PinRequired
+                exchange.sign(keys, false)
+            }.getOrNull() ?: return MeloXLanConnectResult.Failed
+            if (!send(JSONObject().put("type", "pair_response").put("proof", proof))) return MeloXLanConnectResult.Failed
+            response = readJson() ?: return MeloXLanConnectResult.Failed
+            verified = peer
+        }
         return when (response.optString("type")) {
             "auth_ok" -> {
                 trusted = response.optBoolean("trusted")
                 remoteDeviceId = response.optString("deviceId")
                 if (remoteDeviceId != device.deviceId) return MeloXLanConnectResult.Failed
+                if (verified != null && trusted) {
+                    identity.bind(remoteDeviceId, device.name, device.platform, verified)
+                } else if (pin.isNullOrBlank() && known != null) return MeloXLanConnectResult.PinRequired
                 response.optJSONArray("capabilities")?.let { values ->
                     capabilities = (0 until values.length()).map { values.optString(it) }.toSet()
                 }
@@ -99,10 +122,10 @@ internal class MeloXLanClient(
         }
     }
 
-    fun close() {
+    @Synchronized fun close() {
         val wasConnected = isConnected
         isConnected = false
-        pending.values.forEach { it.cancel() }
+        pending.values.forEach { it.complete(JSONObject().put("ok", false).put("error", "disconnected")) }
         pending.clear()
         runCatching { socket?.close() }
         socket = null
@@ -193,7 +216,9 @@ internal class MeloXLanClient(
         return MeloXLanCastHandshake(port, negotiated, token)
     }
 
-    suspend fun stopCast(): Boolean = request("cast.stop")?.optBoolean("ok") == true
+    suspend fun stopCast(token: String? = null): Boolean =
+        request("cast.stop", JSONObject().apply { if (token != null) put("castToken", token) })
+            ?.optBoolean("ok") == true
 
     suspend fun startTogether(
         queue: List<MeloXLanTrack>,
@@ -257,7 +282,8 @@ internal class MeloXLanClient(
         return runCatching { JSONObject(line) }.getOrNull()
     }
 
-    private fun send(value: JSONObject): Boolean = synchronized(this) {
+    private val writerLock = Any()
+    private fun send(value: JSONObject): Boolean = synchronized(writerLock) {
         val out = writer ?: return false
         runCatching {
             out.write(value.toString())

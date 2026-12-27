@@ -76,6 +76,11 @@ internal fun TvLanReceiver() {
     var granted by remember { mutableStateOf(MeloXLanPermissions.has(context)) }
     var receiving by remember { mutableStateOf(false) }
     var showCode by remember { mutableStateOf(false) }
+    fun knownPeers() = MeloXLanRuntime.trustedDevices(context).mapNotNull {
+        val id = it.optString("deviceId")
+        if (MeloXLanRuntime.isPaired(context, id)) id to it.optString("name") else null
+    }
+    var paired by remember { mutableStateOf(knownPeers()) }
     fun change(to: Boolean) {
         showCode = false
         MeloXLanRuntime.setEnabled(context, to)
@@ -94,6 +99,7 @@ internal fun TvLanReceiver() {
             MeloXLanRuntime.ensureStarted(context)
             while (true) {
                 receiving = MeloXLanRuntime.receiving()
+                paired = knownPeers()
                 kotlinx.coroutines.delay(4000)
             }
         }
@@ -119,6 +125,12 @@ internal fun TvLanReceiver() {
             TvAction("本机配对码", Modifier.fillMaxWidth().onFocusChanged { if (!it.hasFocus) showCode = false },
                 details = if (active && showCode) MeloXLanRuntime.pin(context) else "按确认查看，30 秒后隐藏") {
                 showCode = !showCode
+            }
+        }
+        paired.forEach { (id, name) ->
+            TvAction(name, Modifier.fillMaxWidth(), details = "已记住 · 按确认断开并取消配对") {
+                MeloXLanRuntime.removeTrusted(context, id)
+                paired = knownPeers()
             }
         }
     }

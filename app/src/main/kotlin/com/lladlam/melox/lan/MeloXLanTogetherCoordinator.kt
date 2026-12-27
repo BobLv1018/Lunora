@@ -27,7 +27,7 @@ internal object MeloXLanTogetherCoordinator {
         var ready: Boolean = false, var late: Boolean = false, var relay: MeloXLanRelay? = null,
         var calibratedAt: Long = 0L,
     )
-    private val peers = linkedMapOf<String, Peer>()
+    private val peers = androidx.compose.runtime.mutableStateMapOf<String, Peer>()
     private var app: Context? = null
     private var sessionId = ""
     private var generation = 0L
@@ -66,7 +66,7 @@ internal object MeloXLanTogetherCoordinator {
     fun seek() { explicitSeek = true }
     fun event(client: MeloXLanClient, event: JSONObject) {
         scope.launch {
-            val peer = peers[client.device.deviceId] ?: return@launch
+            val peer = peers[client.device.deviceId]?.takeIf { it.client === client } ?: return@launch
             if (peer.client !== client) return@launch
             if (event.optString("event") == "together.stopped") {
                 remove(client)
@@ -81,6 +81,7 @@ internal object MeloXLanTogetherCoordinator {
     }
 
     fun remove(client: MeloXLanClient) { scope.launch {
+        if (!contains(client)) return@launch
         peers.remove(client.device.deviceId)?.relay?.let { MeloXLanRuntime.revokePeerRelay(it) }
         if (peers.isEmpty()) stop()
     } }

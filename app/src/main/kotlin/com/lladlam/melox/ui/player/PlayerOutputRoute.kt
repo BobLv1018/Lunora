@@ -176,7 +176,9 @@ internal fun rememberPlayerRoute(): PlayerRoute {
     MiPlaySession.device?.let { return PlayerRoute(it.name, OutputIcon.Speaker, "Mi Play", true) }
     DlnaSession.device?.let { return PlayerRoute(it.name, OutputIcon.Speaker, "DLNA", true) }
     if (MeloXLanSession.mode != MeloXLanOutputMode.Local) MeloXLanSession.device?.let {
-        return PlayerRoute(it.name, OutputIcon.Speaker, "局域网", true)
+        val count = com.lladlam.melox.lan.LanCastGroup.members.size
+        val label = if (MeloXLanSession.mode == MeloXLanOutputMode.Together) "一起听" else "投放"
+        return PlayerRoute(if (count > 1) "$count 台 · $label" else it.name, OutputIcon.Speaker, label, true)
     }
     return route
 }

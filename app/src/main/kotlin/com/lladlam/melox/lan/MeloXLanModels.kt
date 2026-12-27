@@ -18,6 +18,8 @@ internal const val MAX_LAN_CLIENTS = 8
 internal const val MAX_PENDING_HANDSHAKES = 8
 internal const val PIN_FAILURE_LIMIT = 10
 internal const val PIN_LOCKOUT_MS = 60_000L
+internal const val LAN_NOW_PLAYING = "cast_info_v1"
+internal val lanCapabilities get() = listOf("control", "cast", "transfer", "together", MELOX_LAN_BARRIER, LAN_NOW_PLAYING)
 internal const val MELOX_LAN_BARRIER = "together_barrier_v2"
 
 data class MeloXLanPlayback(
@@ -262,9 +264,20 @@ internal fun meloXJsonStringArray(values: Collection<String>): JSONArray {
  * Persisted discovery/trust state. Kept in a dedicated preferences file so
  * clearing app settings does not silently break existing trusted devices.
  */
-internal class MeloXLanPreferences(context: Context) {
+internal class MeloXLanPreferences(
+    context: Context,
+    private val storageName: String = "melox_lan",
+    val signingKey: () -> java.security.KeyPair? = LanPairing::identity,
+) {
     private val appContext = context.applicationContext
-    private val prefs = appContext.getSharedPreferences("melox_lan", Context.MODE_PRIVATE)
+    private val prefs = appContext.getSharedPreferences(storageName, Context.MODE_PRIVATE)
+    fun peerKey(deviceId: String): String? = prefs.getString("peer_key_$deviceId", null)
+
+    @Synchronized
+    fun bind(deviceId: String, name: String, platform: String, key: String) {
+        addTrusted(deviceId, name, platform)
+        prefs.edit().putString("peer_key_$deviceId", key).apply()
+    }
 
     val appVersion: String
         get() = runCatching {
@@ -316,6 +329,7 @@ internal class MeloXLanPreferences(context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    @Synchronized
     fun rememberPeer(deviceId: String, name: String, platform: String, address: String) {
         if (deviceId.isBlank()) return
         val peers = recentPeers().filterNot { it.optString("deviceId") == deviceId }.toMutableList()
@@ -330,6 +344,7 @@ internal class MeloXLanPreferences(context: Context) {
         prefs.edit().putString("recent_peers", array.toString()).apply()
     }
 
+    @Synchronized
     fun addTrusted(deviceId: String, name: String, platform: String) {
         if (deviceId.isBlank()) return
         val devices = trustedDevices().filterNot { it.optString("deviceId") == deviceId }.toMutableList()
@@ -342,9 +357,10 @@ internal class MeloXLanPreferences(context: Context) {
         prefs.edit().putString("trusted_devices", array.toString()).apply()
     }
 
+    @Synchronized
     fun removeTrusted(deviceId: String) {
         val array = JSONArray()
         trustedDevices().filterNot { it.optString("deviceId") == deviceId }.forEach(array::put)
-        prefs.edit().putString("trusted_devices", array.toString()).apply()
+        prefs.edit().remove("peer_key_$deviceId").putString("trusted_devices", array.toString()).apply()
     }
 }

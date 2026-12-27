@@ -101,6 +101,11 @@ internal class MeloXCastAudioProcessor(private val isPrimary: () -> Boolean = { 
             MeloXCastAudioTap.inputEncoding = inputAudioFormat.encoding
             MeloXCastAudioTap.inputChannels = inputAudioFormat.channelCount
         }
+        if (tapAudio && LanCastGroup.active &&
+            (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount !in 1..2)) {
+            // Never interpret floating point or surround samples as stereo signed shorts.
+            LanCastGroup.stopAll()
+        }
         if (tapAudio && inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) {
             MeloXCastAudioTap.onFormatChanged(
                 MeloXLanCastFormat(
@@ -138,10 +143,10 @@ internal class MeloXCastAudioProcessor(private val isPrimary: () -> Boolean = { 
 internal class MeloXLanCastReceiver(
     private val scope: CoroutineScope,
 ) {
-    private var serverSocket: ServerSocket? = null
+    @Volatile private var serverSocket: ServerSocket? = null
     private var job: Job? = null
     @Volatile private var clientSocket: Socket? = null
-    @Volatile private var audioTrack: AudioTrack? = null
+
 
     fun start(format: MeloXLanCastFormat): MeloXLanCastHandshake? {
         stop()
@@ -156,11 +161,12 @@ internal class MeloXLanCastReceiver(
             return null
         }
         serverSocket = socket
-        audioTrack = preparedTrack
+        socket.soTimeout = 12_000
         job = scope.launch(Dispatchers.IO) {
             try {
                 val client = socket.accept()
                 clientSocket = client
+                if (serverSocket !== socket) { client.close(); return@launch }
                 client.soTimeout = 5_000
                 val input = DataInputStream(BufferedInputStream(client.getInputStream()))
                 val presented = runCatching {
@@ -175,32 +181,35 @@ internal class MeloXLanCastReceiver(
                 }
                 client.soTimeout = 0
                 Log.i(TAG, "Cast audio connection accepted: ${client.inetAddress.hostAddress}")
-                client.use { receive(it, format, input) }
+                client.use { receive(preparedTrack, format, input) }
             } catch (error: Exception) {
                 if (serverSocket != null) Log.w(TAG, "Cast receiver stopped", error)
             } finally {
-                releaseTrack()
+                runCatching { socket.close() }
+                runCatching { clientSocket?.close() }
+                runCatching { preparedTrack.stop() }
+                runCatching { preparedTrack.release() }
+                if (serverSocket === socket) MeloXLanRuntime.receiverClosed(token)
             }
         }
         return MeloXLanCastHandshake(socket.localPort, format, token)
     }
 
-    private fun receive(socket: Socket, format: MeloXLanCastFormat, input: DataInputStream) {
-        val track = audioTrack ?: return
+    private fun receive(track: AudioTrack, format: MeloXLanCastFormat, input: DataInputStream) {
+        val data = ByteArray(64 * 1024)
         track.play()
         var received = 0L
         while (scope.isActive && serverSocket != null) {
             val length = input.readInt()
             if (length <= 0 || length > 64 * 1024) break
-            val data = ByteArray(length)
-            input.readFully(data)
+            input.readFully(data, 0, length)
             var offset = 0
-            while (offset < data.size) {
-                val count = track.write(data, offset, data.size - offset, AudioTrack.WRITE_BLOCKING)
+            while (offset < length) {
+                val count = track.write(data, offset, length - offset, AudioTrack.WRITE_BLOCKING)
                 check(count > 0) { "AudioTrack write failed: $count" }
                 offset += count
             }
-            if (received == 0L) Log.i(TAG, "First cast PCM received: ${data.size} bytes, $format")
+            if (received == 0L) Log.i(TAG, "First cast PCM received: ${length} bytes, $format")
             received += length
         }
     }
@@ -220,7 +229,7 @@ internal class MeloXLanCastReceiver(
             format.sampleRate,
             channelMask,
             AudioFormat.ENCODING_PCM_16BIT,
-        ).coerceAtLeast(format.sampleRate * format.channels * 2 / 5)
+        ).coerceAtLeast(format.sampleRate * format.channels * 2 / 20)
         AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -246,39 +255,38 @@ internal class MeloXLanCastReceiver(
         job = null
     }
 
-    private fun releaseTrack() {
-        val track = audioTrack ?: return
-        audioTrack = null
-        runCatching { track.stop() }
-        runCatching { track.release() }
-    }
 }
 
 internal class MeloXLanCastSender(
     private val device: MeloXLanDevice,
     private val handshake: MeloXLanCastHandshake,
     private val scope: CoroutineScope,
+    private val gain: () -> Int,
     private val onStopped: (reason: String?) -> Unit = {},
 ) {
     private var socket: Socket? = null
     private var job: Job? = null
     private val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val queue = ArrayBlockingQueue<ByteArray>(12)
-    private val tapListener: (ByteArray) -> Unit = { bytes -> offer(bytes) }
-    private val formatListener: (MeloXLanCastFormat) -> Unit = { newFormat ->
-        if (newFormat != handshake.format) stop("format_changed")
-    }
+    private val queue = ArrayBlockingQueue<ByteArray>(32)
+    val running get() = !stopped.get()
 
     fun start(): Boolean {
         val target = runCatching {
-            Socket().apply { tcpNoDelay = true; connect(InetSocketAddress(device.address, handshake.port), 3_000) }
+            val connection = Socket()
+            try {
+                connection.tcpNoDelay = true
+                connection.connect(InetSocketAddress(device.address, handshake.port), 3_000)
+                connection
+            } catch (error: Exception) {
+                runCatching { connection.close() }
+                throw error
+            }
         }.getOrElse {
             onStopped(it.message ?: "connect_failed")
             return false
         }
         socket = target
-        MeloXCastAudioTap.attach(tapListener)
-        MeloXCastAudioTap.setFormatListener(formatListener)
+        val scaler = LanPcmGain(handshake.format.channels, handshake.format.sampleRate)
         job = scope.launch(Dispatchers.IO) {
             try {
                 val output = DataOutputStream(target.getOutputStream())
@@ -292,7 +300,7 @@ internal class MeloXLanCastSender(
                     val packet = queue.poll(200, TimeUnit.MILLISECONDS)
                     if (packet == null) {
                         val state = MeloXLanRuntime.snapshot()
-                        if (state?.playing == true && state.ready) {
+                        if (state?.playing == true && state.ready && MeloXCastAudioTap.isActive()) {
                             val now = android.os.SystemClock.elapsedRealtime()
                             if (emptySince == 0L) emptySince = now
                             if (now - emptySince > 5_000L) {
@@ -304,13 +312,13 @@ internal class MeloXLanCastSender(
                     }
                     emptySince = 0L
                     output.writeInt(packet.size)
-                    output.write(packet)
+                    output.write(scaler.apply(packet, gain()), 0, packet.size)
                     output.flush()
                     if (sent == 0L) Log.i(TAG, "First cast PCM sent: ${packet.size} bytes to ${device.address}:${handshake.port}")
                     sent += packet.size
                 }
             } catch (error: Exception) {
-                if (socket != null) onStopped(error.message)
+                stop(error.message ?: "write_failed")
             } finally {
                 closeSocket()
             }
@@ -318,18 +326,10 @@ internal class MeloXLanCastSender(
         return true
     }
 
-    private fun offer(bytes: ByteArray) {
-        // Decoder buffers can exceed the wire's 64 KiB maximum. Send ~20 ms frames.
-        val packetSize = (handshake.format.sampleRate / 50).coerceAtLeast(1) * handshake.format.channels * 2
-        var offset = 0
-        while (offset < bytes.size) {
-            val end = minOf(offset + packetSize, bytes.size)
-            val packet = bytes.copyOfRange(offset, end)
-            if (!queue.offer(packet)) {
-                queue.poll()
-                queue.offer(packet)
-            }
-            offset = end
+    fun offer(packet: ByteArray) {
+        if (running && !queue.offer(packet)) {
+            queue.poll()
+            queue.offer(packet)
         }
     }
 
@@ -341,8 +341,6 @@ internal class MeloXLanCastSender(
     }
 
     private fun closeSocket() {
-        MeloXCastAudioTap.detach(tapListener)
-        MeloXCastAudioTap.clearFormatListener(formatListener)
         runCatching { socket?.close() }
         socket = null
         job?.cancel()

@@ -22,8 +22,11 @@ internal object MeloXLanRuntime {
     @Volatile private var host: MeloXLanHost? = null
     @Volatile private var prefs: MeloXLanPreferences? = null
     @Volatile private var server: MeloXLanServer? = null
-    @Volatile private var castSender: MeloXLanCastSender? = null
-    @Volatile private var castClient: MeloXLanClient? = null
+    internal var received by mutableStateOf<LanReception?>(null)
+        private set
+    fun stopReceiving() { server?.stopCastSession() }
+    fun receiverClosed(token: String) { server?.stopCastSession(token) }
+    fun controlSender(command: String) { server?.sendCastControl(command) }
     @Volatile private var hostTogetherClient: MeloXLanClient? = null
     @Volatile private var hostTogetherJob: kotlinx.coroutines.Job? = null
     @Volatile private var audioProxy: MeloXLanAudioProxy? = null
@@ -52,6 +55,8 @@ internal object MeloXLanRuntime {
             scope = scope,
             onTogetherEvent = { event -> handleTogetherEvent(event) },
             onTogetherChanged = { guestTogether = it },
+            onReception = { received = it },
+            mayReceive = { !isCasting() && !isHostingTogether() },
         )
         if (candidate.start() < 0) {
             // Binding failed: never keep the dead server around, otherwise the
@@ -71,8 +76,7 @@ internal object MeloXLanRuntime {
 
     fun detach(host: MeloXLanHost? = null) {
         if (host != null && this.host !== host) return
-        stopCastSender()
-        stopHostTogether()
+        MeloXLanSession.disconnect()
         audioProxy?.stop()
         audioProxy = null
         guestTogether = false
@@ -97,16 +101,12 @@ internal object MeloXLanRuntime {
         } else {
             server?.stop()
             server = null
-            stopCastSender()
+            MeloXLanSession.disconnect()
             // Disabling LAN must also terminate the account-backed audio relay:
             // otherwise a guest keeps receiving host audio for hours.
             revokeActiveRelay()
             audioProxy?.stop()
             audioProxy = null
-            hostTogetherJob?.cancel()
-            hostTogetherJob = null
-            hostTogetherClient?.close()
-            hostTogetherClient = null
         }
     }
 
@@ -156,7 +156,12 @@ internal object MeloXLanRuntime {
             .addTrusted(deviceId, name, platform)
     }
 
+    fun isPaired(context: Context, deviceId: String) =
+        (prefs ?: MeloXLanPreferences(context.applicationContext)).peerKey(deviceId) != null
+
     fun removeTrusted(context: Context, deviceId: String) {
+        server?.revoke(deviceId)
+        MeloXLanSession.forget(deviceId)
         (prefs ?: MeloXLanPreferences(context.applicationContext)).removeTrusted(deviceId)
     }
 
@@ -176,9 +181,9 @@ internal object MeloXLanRuntime {
         return MeloXLanClient(device, identity, scope, onEvent, onRequest, onDisconnected)
     }
 
-    fun activeSessionClient(): MeloXLanClient? = hostTogetherClient ?: castClient
+    fun activeSessionClient(): MeloXLanClient? = hostTogetherClient ?: LanCastGroup.members.firstOrNull()?.client
 
-    fun isCasting(): Boolean = castSender != null
+    fun isCasting(): Boolean = LanCastGroup.active
 
     fun currentCastFormat(): MeloXLanCastFormat = MeloXCastAudioTap.format
 
@@ -191,53 +196,17 @@ internal object MeloXLanRuntime {
     fun hostControl(command: String, positionMs: Long? = null): Boolean =
         host?.control(command, positionMs, null) == true
 
+    @Suppress("UNUSED_PARAMETER")
     suspend fun startCastSender(
         context: Context,
         device: MeloXLanDevice,
         handshake: MeloXLanCastHandshake,
         client: MeloXLanClient?,
-    ): Boolean = withContext(Dispatchers.IO) {
-        stopCastSender(restoreLocalOutput = false)
-        lateinit var sender: MeloXLanCastSender
-        sender = MeloXLanCastSender(device, handshake, scope) { reason ->
-            if (castSender !== sender) return@MeloXLanCastSender
-            val connection = castClient
-            castSender = null
-            castClient = null
-            if (connection != null) {
-                if (reason == "format_changed") {
-                    scope.launch { MeloXLanSession.resumeCastAfterFormatChange(context.applicationContext, connection) }
-                } else {
-                    MeloXCastAudioTap.restoreLocalOutput()
-                    MeloXLanSession.castStopped(connection)
-                    scope.launch { runCatching { connection.stopCast() } }
-                }
-            }
-            if (reason != null) Log.i("MeloXLanRuntime", "Cast stopped: $reason")
-        }
-        castSender = sender
-        castClient = client
-        if (!sender.start()) {
-            castSender = null
-            castClient = null
-            MeloXCastAudioTap.restoreLocalOutput()
-            return@withContext false
-        }
-        MeloXCastAudioTap.muteLocalOutput = true
-        true
-    }
+    ): Boolean = client != null && client.device.deviceId == device.deviceId &&
+        LanCastGroup.add(client, handshake, together = false)
 
-    fun stopCastSender(notifyRemote: Boolean = true, restoreLocalOutput: Boolean = true) {
-        if (restoreLocalOutput) MeloXCastAudioTap.restoreLocalOutput()
-        val client = castClient
-        castClient = null
-        val sender = castSender
-        castSender = null
-        sender?.stop()
-        if (notifyRemote && client != null) {
-            scope.launch { runCatching { client.stopCast() } }
-        }
-    }
+    fun stopCastSender(notifyRemote: Boolean = true, restoreLocalOutput: Boolean = true) =
+        LanCastGroup.stopAll(notifyRemote, restoreLocalOutput)
 
     fun beginHostTogether(
         client: MeloXLanClient,

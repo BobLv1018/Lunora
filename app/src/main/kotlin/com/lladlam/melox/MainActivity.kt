@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity(), MeloXDetailPageOwner {
                         androidx.compose.runtime.SideEffect { welcomeShown = true }
                     }
                 }
+                if (!pipModeState.value) com.lladlam.melox.ui.player.LanReceiverSheet()
             }
         }
 

@@ -1585,6 +1585,8 @@ private fun LanSettings(context: android.content.Context, playback: com.lladlam.
                 address = withContext(Dispatchers.IO) { com.lladlam.melox.lan.localIpv4Address() }
                 receiving = MeloXLanRuntime.receiving()
                 port = MeloXLanRuntime.port(context)
+                val saved = MeloXLanRuntime.trustedDevices(context)
+                if (trusted.toString() != saved.toString()) trusted = saved
                 if (receiving) {
                     val peers = MeloXLanRuntime.recentPeers(context)
                     if (recent.toString() != peers.toString()) recent = peers
@@ -1683,7 +1685,7 @@ private fun LanSettings(context: android.content.Context, playback: com.lladlam.
                 val name = device.optString("name").ifBlank { device.optString("platform") }
                 MeloXIosListRow(
                     title = name.ifBlank { "常用设备" },
-                    subtitle = device.optString("platform"),
+                    subtitle = if (MeloXLanRuntime.isPaired(context, id)) "已配对 · 下次免输配对码" else "常用设备 · 仍需配对码",
                     trailing = {
                         Text(
                             "移除",
@@ -1733,7 +1735,8 @@ private fun LanSettings(context: android.content.Context, playback: com.lladlam.
         }
     }
     Spacer(Modifier.height(12.dp))
-    SettingsInfoCard("在同一 Wi-Fi 下打开另一台设备的接收开关，选择「搜索与投放」并输入对方配对码。找不到 Lunora 时可按对方的局域网 IP 查找。常用设备重新连接时仍需验证。")
+    SettingsInfoCard("投送 · 一台设备接手网易云歌曲和进度，本机暂停。\n投放 · 本机控制，选中的设备播放。\n一起听 · 本机和选中设备同时出声，接收端也能暂停和切歌。多台 Lunora 支持总音量和逐台调节，网络和音频缓冲可能造成延迟。")
+    SettingsInfoCard("仅在可信局域网使用，音频不加密。对方开启接收后，在「搜索与投放」里选择设备，也可按 IP 查找。首次输入配对码并勾选记住设备。两端均升级后可免输重连，移除设备会断开并取消绑定。")
     nameText?.let { draft ->
         MeloXGlassDialog(visible = true, onDismiss = { nameText = null }) {
             Text("本机名称", style = MaterialTheme.typography.titleLarge)

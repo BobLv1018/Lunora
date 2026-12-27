@@ -229,7 +229,11 @@ internal fun MeloXAudioOutputPlaybackPanel(
                     Spacer(Modifier.height(12.dp))
                     SceneProgressControl(state = state, onShowQuality = {}, showQuality = false)
                     Spacer(Modifier.height(18.dp))
-                    OutputPanelSlider(
+                    val group = com.lladlam.melox.lan.LanCastGroup
+                    if (group.members.isNotEmpty() && group.playHere) {
+                        Text("本机音量", fontSize = 12.sp, color = Color.White, modifier = Modifier.padding(bottom = 6.dp))
+                    }
+                    if (group.members.isEmpty() || group.playHere) OutputPanelSlider(
                         value = state.volume,
                         label = stringResource(R.string.player_output_volume),
                         onChange = state::changeVolume,
@@ -316,7 +320,7 @@ private fun OutputTransportButton(
 }
 
 @Composable
-private fun OutputPanelSlider(
+internal fun OutputPanelSlider(
     value: Float,
     label: String,
     onChange: (Float) -> Unit,

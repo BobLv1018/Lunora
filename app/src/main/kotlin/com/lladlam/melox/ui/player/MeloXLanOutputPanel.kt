@@ -97,7 +97,7 @@ internal fun MeloXLanOutputPanel(
     var pinTarget by remember { mutableStateOf<MeloXLanDevice?>(null) }
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var provideAudio by remember { mutableStateOf(true) }
+    var rememberDevice by remember { mutableStateOf(true) }
     var permissionGranted by remember { mutableStateOf(MeloXLanPermissions.has(context)) }
     val peers = remember(visible, permissionGranted) { LanPeers() }
     var devices by remember(visible, permissionGranted, directed) { mutableStateOf<List<MeloXLanDevice>>(emptyList()) }
@@ -185,9 +185,10 @@ internal fun MeloXLanOutputPanel(
         error = null
         scope.launch {
             try {
-                when (MeloXLanSession.connect(context, device, suppliedPin)) {
+                when (MeloXLanSession.connect(context, device, suppliedPin, rememberDevice)) {
                     MeloXLanConnectResult.Connected -> { pinTarget = null; pin = "" }
                     MeloXLanConnectResult.PinRequired -> {
+                        if (suppliedPin == null) rememberDevice = true
                         pinTarget = device
                         pin = ""
                         if (suppliedPin != null) error = "配对码不正确，请查看对方设备上的最新配对码"
@@ -205,7 +206,7 @@ internal fun MeloXLanOutputPanel(
         error = null
         scope.launch {
             try {
-                if (action()) onDismiss() else error = uiResources.getString(failure)
+                if (!action()) error = MeloXLanSession.notice ?: uiResources.getString(failure)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) { error = uiResources.getString(failure) }
@@ -216,7 +217,7 @@ internal fun MeloXLanOutputPanel(
     val peer = MeloXLanSession.device
     val mode = MeloXLanSession.mode
     val guestTogether = MeloXLanRuntime.guestTogether
-    val connected = connection != null && peer != null && !DlnaSession.active && !MiPlaySession.active && !MeloXUsbAudioSession.active
+    val connected = connection != null && peer != null
     val shownDevices = if (!permissionGranted) emptyList() else
         (MeloXLanSession.connections.map { it.device } + devices)
             .filter { directed == null || it.address == directed }.distinctBy { it.deviceId }
@@ -251,7 +252,7 @@ internal fun MeloXLanOutputPanel(
                             }.padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MeloXSymbolIcon(MeloXSymbol.Devices, Modifier.size(24.dp), if (active) MeloXSystemColors.Red else foreground)
+                        MeloXSymbolIcon(if (active) MeloXSymbol.CheckCircle else MeloXSymbol.Devices, Modifier.size(24.dp), if (active) MeloXSystemColors.Red else foreground)
                         Column(Modifier.weight(1f).padding(start = 16.dp)) {
                             Text(renderer.name, color = foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val subtitle = if (MiPlaySession.connectingId == renderer.id) MiPlaySession.phase.label
@@ -285,36 +286,9 @@ internal fun MeloXLanOutputPanel(
                 }
             }
             if (!MiPlaySession.busy) systemSpeakers()
-            if (connected) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LanOutputAction(stringResource(R.string.lan_transfer), !MeloXLanSession.busy, Modifier.weight(1f), textColor = Color.Black) {
-                        startAction(R.string.lan_transfer_failed) { MeloXLanSession.transfer() }
-                    }
-                    LanOutputAction(stringResource(R.string.lan_cast), !MeloXLanSession.busy, Modifier.weight(1f), textColor = if (mode == MeloXLanOutputMode.Cast) MeloXSystemColors.Red else Color.Black) {
-                        startAction(R.string.lan_cast_failed) { MeloXLanSession.cast(context) }
-                    }
-                    LanOutputAction(stringResource(R.string.lan_together), !MeloXLanSession.busy, Modifier.weight(1f), textColor = if (mode == MeloXLanOutputMode.Together) MeloXSystemColors.Red else Color.Black) {
-                        startAction(R.string.lan_together_failed) { MeloXLanSession.together(context, provideAudio) }
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(MeloXShapes.capsule)
-                        .clickable(enabled = !MeloXLanSession.busy) { provideAudio = !provideAudio }
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MeloXSymbolIcon(
-                        if (provideAudio) MeloXSymbol.CheckCircle else MeloXSymbol.Circle,
-                        Modifier.size(18.dp), Color.White.copy(alpha = .75f),
-                    )
-                    Text(stringResource(R.string.lan_relay_audio), color = Color.White.copy(alpha = .75f), fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp))
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-            if (mode == MeloXLanOutputMode.Together || guestTogether) {
+            if (guestTogether) {
                 LanOutputAction(stringResource(R.string.lan_together_stop), !MeloXLanSession.busy, Modifier.fillMaxWidth()) {
-                    if (guestTogether) MeloXLanRuntime.stopGuestTogether()
-                    else scope.launch { MeloXLanSession.useLocal() }
+                    MeloXLanRuntime.stopGuestTogether()
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -328,7 +302,7 @@ internal fun MeloXLanOutputPanel(
             }
             UsbAudioOutputRows(onDismiss)
             if (permissionGranted) {
-                Text("附近的 Lunora", color = Color.White.copy(alpha = .75f), fontSize = 12.sp,
+                Text("附近的 Lunora · 可多选", color = Color.White, fontSize = 14.sp,
                     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 scanMessage?.let { Text(it, color = Color.White.copy(alpha = .72f), fontSize = 12.sp) }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -339,7 +313,10 @@ internal fun MeloXLanOutputPanel(
             }
             shownDevices.forEach { device ->
                 Spacer(Modifier.height(8.dp))
-                val active = peer?.deviceId == device.deviceId && mode != MeloXLanOutputMode.Local
+                val active = device.deviceId in MeloXLanSession.selected
+                val running = com.lladlam.melox.lan.LanCastGroup.members.any { it.client.device.deviceId == device.deviceId }
+                val linked = MeloXLanSession.connections.any { it.device.deviceId == device.deviceId && it.isConnected }
+                val paired = MeloXLanRuntime.isPaired(context, device.deviceId)
                 val foreground = if (active) Color.Black else Color.White
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
@@ -349,26 +326,26 @@ internal fun MeloXLanOutputPanel(
                         )
                         .semantics { selected = active }
                         .clickable(enabled = !MeloXLanSession.busy, role = Role.Button) {
-                            if (MeloXLanSession.connections.any { it.device.deviceId == device.deviceId && it.isConnected }) {
-                                startAction(R.string.lan_cast_failed) {
-                                    MeloXLanSession.connect(context, device, null)
-                                    MeloXLanSession.mode == MeloXLanOutputMode.Cast || MeloXLanSession.cast(context)
-                                }
-                            } else connect(device)
+                            error = null
+                            if (linked) MeloXLanSession.toggle(device.deviceId) else connect(device)
                         }
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MeloXSymbolIcon(MeloXSymbol.Devices, Modifier.size(24.dp), if (active) Color(0xFF4786FF) else foreground)
+                    MeloXSymbolIcon(if (active) MeloXSymbol.CheckCircle else MeloXSymbol.Devices, Modifier.size(24.dp), if (active) Color(0xFF4786FF) else foreground)
                     Column(Modifier.weight(1f).padding(start = 16.dp)) {
                         Text(device.name, color = foreground, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${device.address}:${device.port}" + if (peer?.deviceId == device.deviceId) " · ${stringResource(R.string.lan_connected)}" else "",
-                            color = foreground.copy(alpha = .55f), fontSize = 10.sp,
+                            device.platform + (if (running) " · 正在投放" else if (linked) " · 已连接" else "") +
+                                (if (paired) " · 已记住" else "") + (if (active) " · 已选" else ""),
+                            color = foreground.copy(alpha = .74f), fontSize = 12.sp,
                         )
                     }
                 }
             }
+            if (connected && !guestTogether) LanGroupControls(::startAction)
+            else if (shownDevices.isNotEmpty()) Text("轻点设备即可连接，选好后可一起听或投放。", color = Color.White.copy(.8f),
+                fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             Text(
                 stringResource(R.string.dlna_devices), color = Color.White.copy(alpha = .60f),
                 fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
@@ -389,7 +366,7 @@ internal fun MeloXLanOutputPanel(
                         }.padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MeloXSymbolIcon(MeloXSymbol.Devices, Modifier.size(24.dp), if (active) MeloXSystemColors.Red else foreground)
+                    MeloXSymbolIcon(if (active) MeloXSymbol.CheckCircle else MeloXSymbol.Devices, Modifier.size(24.dp), if (active) MeloXSystemColors.Red else foreground)
                     Column(Modifier.weight(1f).padding(start = 16.dp)) {
                         Text(renderer.name, color = foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(listOf(renderer.manufacturer, renderer.model).filter { it.isNotBlank() }.distinct().joinToString(" · "),
@@ -418,7 +395,7 @@ internal fun MeloXLanOutputPanel(
                     )
                 }
             }
-            error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+            error?.takeUnless { it == MeloXLanSession.notice && connected }?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
         },
     )
 
@@ -451,6 +428,13 @@ internal fun MeloXLanOutputPanel(
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         )
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox, enabled = !MeloXLanSession.busy) {
+            rememberDevice = !rememberDevice
+        }, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(checked = rememberDevice, onCheckedChange = null,
+                modifier = Modifier.padding(12.dp))
+            Text("记住此设备，下次免输配对码", fontSize = 13.sp)
+        }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LanOutputAction(stringResource(R.string.action_cancel), !MeloXLanSession.busy, Modifier.weight(1f)) { pinTarget = null; pin = "" }
             LanOutputAction(stringResource(R.string.lan_connect), !MeloXLanSession.busy && pin.length == 4, Modifier.weight(1f)) { pinTarget?.let { connect(it, pin) } }
@@ -460,7 +444,7 @@ internal fun MeloXLanOutputPanel(
 }
 
 @Composable
-private fun LanOutputAction(label: String, enabled: Boolean, modifier: Modifier, textColor: Color = Color.Unspecified, onClick: () -> Unit) {
+internal fun LanOutputAction(label: String, enabled: Boolean, modifier: Modifier, textColor: Color = Color.Unspecified, onClick: () -> Unit) {
     MeloXGlassButton(onClick = onClick, enabled = enabled, modifier = modifier, style = MeloXGlassButtonStyle.Bordered, shape = MeloXShapes.capsule) {
         Text(label, color = textColor, fontSize = 12.sp, maxLines = 1)
     }
