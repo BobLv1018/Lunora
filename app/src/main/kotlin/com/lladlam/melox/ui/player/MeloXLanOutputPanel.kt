@@ -224,7 +224,7 @@ internal fun MeloXLanOutputPanel(
     MeloXAudioOutputPlaybackPanel(
         visible = visible,
         state = state,
-        outputName = MeloXUsbAudioSession.device?.productName ?: MiPlaySession.device?.name ?: DlnaSession.device?.name ?: outputName,
+        outputName = MeloXUsbAudioSession.device?.productName ?: MiPlaySession.label ?: DlnaSession.device?.name ?: outputName,
         localSelected = mode == MeloXLanOutputMode.Local && !DlnaSession.active && !MiPlaySession.active && !MeloXUsbAudioSession.active,
         onOutputClick = {
             if (MeloXUsbAudioSession.active) scope.launch { MeloXUsbAudioSession.stop() }
@@ -238,9 +238,16 @@ internal fun MeloXLanOutputPanel(
             if (MiPlaySession.available) {
                 Text(stringResource(R.string.miplay_devices), color = Color.White.copy(alpha = .60f),
                     fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
-                val xiaomiDevices = (listOfNotNull(MiPlaySession.device) + MiPlaySession.devices).distinctBy { it.id }
+                val xiaomiDevices = (MiPlaySession.outputs + MiPlaySession.devices).distinctBy { it.id }
+                if (xiaomiDevices.isNotEmpty()) Text("可逐台加入，组合播放取决于系统与音箱支持。", color = Color.White.copy(.78f), fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = 8.dp))
+                if (MiPlaySession.outputs.size > 1) {
+                    Text("全部音箱 · 统一设置音量", color = Color.White, fontSize = 13.sp)
+                    OutputPanelSlider(MiPlaySession.volume ?: 0f, "全部音箱音量", { MiPlaySession.changeVolume(it) }, {}, volume = true)
+                    Spacer(Modifier.height(10.dp))
+                }
                 xiaomiDevices.forEach { renderer ->
-                    val active = MiPlaySession.device?.id == renderer.id
+                    val active = MiPlaySession.outputs.any { it.id == renderer.id }
                     val foreground = if (active) Color.Black else Color.White
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(22.dp))
@@ -248,7 +255,7 @@ internal fun MeloXLanOutputPanel(
                                 surfaceColor = if (active) Color(0xFFFFFDEB) else Color.Black.copy(alpha = .40f))
                             .semantics { selected = active }
                             .clickable(enabled = MiPlaySession.ready && !MiPlaySession.busy && !MeloXLanSession.busy && !DlnaSession.busy, role = Role.Button) {
-                                scope.launch { if (MiPlaySession.cast(renderer)) onDismiss() }
+                                if (active) MiPlaySession.remove(renderer.id) else scope.launch { MiPlaySession.cast(renderer) }
                             }.padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -256,9 +263,17 @@ internal fun MeloXLanOutputPanel(
                         Column(Modifier.weight(1f).padding(start = 16.dp)) {
                             Text(renderer.name, color = foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val subtitle = if (MiPlaySession.connectingId == renderer.id) MiPlaySession.phase.label
-                                else renderer.room.ifBlank { "MiPlay" }
+                                else if (active) "已连接 · 轻点移出" else renderer.room.ifBlank { "轻点加入" }
                             Text(subtitle, color = foreground.copy(alpha = .70f), fontSize = 11.sp)
                         }
+                    }
+                    if (active) androidx.compose.runtime.key(renderer.id) {
+                        val level = MiPlaySession.level(renderer.id)
+                        Text(renderer.name + (level?.let { "  ${(it * 100).toInt()}%" } ?: " · 等待音量回报"),
+                            color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        OutputPanelSlider(level ?: 0f, renderer.name + "音量",
+                            { MiPlaySession.changeVolume(renderer.id, it) }, {}, volume = true)
+                        Spacer(Modifier.height(10.dp))
                     }
                 }
                 if (xiaomiDevices.isEmpty() && MiPlaySession.error == null) {

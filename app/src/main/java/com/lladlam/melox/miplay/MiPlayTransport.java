@@ -242,9 +242,10 @@ public final class MiPlayTransport implements AutoCloseable {
     /** MiLink 18's play() negotiates the shared output before starting the mirror.
      * Keep the SDK's normal audio source (2) and no external stream URL.
      * Never fall back to the older call after the service declines a request. */
-    public void play(String id) {
+    public void play(String[] ids) {
+        if (ids.length == 0) return;
         submit(() -> call(miLink18 ? 28 : 6, data -> {
-            data.writeStringArray(new String[]{id});
+            data.writeStringArray(ids);
             data.writeString(null);
             if (miLink18) data.writeInt(2);
         }));

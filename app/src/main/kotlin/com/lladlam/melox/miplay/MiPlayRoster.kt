@@ -1,5 +1,11 @@
 package com.lladlam.melox.miplay
 
+internal fun miPlayGroupIds(connected: Collection<String>, added: String): Array<String> =
+    (connected + added).filter(String::isNotBlank).distinct().toTypedArray()
+
+internal fun miPlayVolumeTargets(connected: Collection<String>, id: String?): List<String> =
+    connected.filter { id == null || it == id }
+
 internal data class MiPlayDevice(val id: String, val name: String, val room: String)
 
 /** Main-thread list. MiLink can send lost/found pairs for the same speaker during a scan. */

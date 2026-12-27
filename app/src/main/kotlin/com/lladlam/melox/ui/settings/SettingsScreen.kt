@@ -1595,7 +1595,7 @@ private fun LanSettings(context: android.content.Context, playback: com.lladlam.
             }
         }
     }
-    val target = com.lladlam.melox.miplay.MiPlaySession.device?.name
+    val target = com.lladlam.melox.miplay.MiPlaySession.label
         ?: com.lladlam.melox.dlna.DlnaSession.device?.name
         ?: com.lladlam.melox.lan.MeloXLanSession.device?.name
     SettingsGlassGroup {

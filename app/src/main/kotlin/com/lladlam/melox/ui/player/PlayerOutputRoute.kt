@@ -173,7 +173,7 @@ internal fun rememberPlayerRoute(): PlayerRoute {
         route = withContext(Dispatchers.IO) { runCatching { activeSystemOutput(context) }.getOrDefault(localPhone) }
     }
     MeloXUsbAudioSession.device?.let { return PlayerRoute(it.productName ?: "USB 音频", OutputIcon.Usb, "USB 独占", true) }
-    MiPlaySession.device?.let { return PlayerRoute(it.name, OutputIcon.Speaker, "Mi Play", true) }
+    MiPlaySession.label?.let { return PlayerRoute(it, OutputIcon.Speaker, "Mi Play", true) }
     DlnaSession.device?.let { return PlayerRoute(it.name, OutputIcon.Speaker, "DLNA", true) }
     if (MeloXLanSession.mode != MeloXLanOutputMode.Local) MeloXLanSession.device?.let {
         val count = com.lladlam.melox.lan.LanCastGroup.members.size

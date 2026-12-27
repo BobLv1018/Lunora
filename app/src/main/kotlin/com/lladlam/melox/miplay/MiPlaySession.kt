@@ -27,14 +27,17 @@ internal object MiPlaySession {
         private set
     var devices by mutableStateOf<List<MiPlayDevice>>(emptyList())
         private set
-    var device by mutableStateOf<MiPlayDevice?>(null)
-        private set
+    private val routes = androidx.compose.runtime.mutableStateMapOf<String, MiPlayDevice>()
+    private val levels = androidx.compose.runtime.mutableStateMapOf<String, Float>()
+    val outputs get() = routes.values.sortedBy { it.id }
+    val device get() = outputs.firstOrNull()
+    val label get() = if (routes.size > 1) "妙播 · ${routes.size} 台" else device?.name
+    fun level(id: String) = levels[id]
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    var volume by mutableStateOf<Float?>(null)
-        private set
+    val volume get() = levels.values.takeIf { it.isNotEmpty() }?.average()?.toFloat()
     val active: Boolean get() = device != null
     private var transport: MiPlayTransport? = null
     private val roster = MiPlayRoster()
@@ -84,7 +87,8 @@ internal object MiPlaySession {
         private set
     private var initTimeout: Job? = null
     private var volumeJob: Job? = null
-    private var desiredVolume: Float? = null
+    private val pending = linkedMapOf<String, Float>()
+    private val disconnects = mutableMapOf<String, Job>()
 
     fun setPanelVisible(context: Context, visible: Boolean) {
         scanning = visible
@@ -121,13 +125,13 @@ internal object MiPlaySession {
             if (scanning) discover()
         }
         override fun onDevice(id: String, name: String, room: String?) {
-            if (!scanning && device?.id != id) return
+            if (!scanning && !routes.containsKey(id)) return
             val found = roster.seen(id, name, room) ?: return
             emptyResult = false
             val updated = roster.devices
             if (updated.size != devices.size) Log.i("MeloXMiPlay", "Discovered devices=${updated.size}")
             devices = updated
-            if (device?.id == id) device = found
+            if (routes.containsKey(id)) routes[id] = found
         }
         override fun onLost(id: String?) {
             roster.lost(id, SystemClock.elapsedRealtime())
@@ -137,13 +141,21 @@ internal object MiPlaySession {
             Log.i("MeloXMiPlay", "Audio route connection state=$state")
             if (id.isNullOrBlank()) return
             handshake?.onState(id, state)
-            if (device?.id == id && state <= 0) {
-                device = null; volume = null
-                error = "小米妙播设备已断开（$state）"
+            if (state == 1) disconnects.remove(id)?.cancel()
+            if (state <= 0 && routes.containsKey(id) && id !in disconnects) {
+                // MiLink can report zero for the original speaker while rebuilding a group.
+                disconnects[id] = scope.launch {
+                    delay(850)
+                    disconnects.remove(id)
+                    if (id in routes) {
+                        error = "${routes[id]?.name} 已断开，设备可能不支持组合播放"
+                        remove(id, notify = false)
+                    }
+                }
             }
         }
         override fun onVolume(id: String?, value: Double) {
-            if (id != null && device?.id == id && value.isFinite()) volume = (value / 100).toFloat().coerceIn(0f, 1f)
+            if (id != null && routes.containsKey(id) && id !in pending && value.isFinite()) levels[id] = (value / 100).toFloat().coerceIn(0f, 1f)
         }
         override fun onError(message: String) {
             initTimeout?.cancel()
@@ -152,7 +164,8 @@ internal object MiPlaySession {
             Log.w("MeloXMiPlay", message)
             if (message.contains("服务已断开") || message.contains("服务未连接")) {
                 discovery?.cancel()
-                ready = false; device = null; volume = null
+                ready = false
+                routes.keys.toList().forEach { remove(it, notify = false) }
                 roster.invalidate(SystemClock.elapsedRealtime())
             }
         }
@@ -178,7 +191,7 @@ internal object MiPlaySession {
     suspend fun cast(target: MiPlayDevice): Boolean = withContext(Dispatchers.Main) {
         val client = transport ?: return@withContext false
         if (!scanning || !ready || busy) return@withContext false
-        if (device?.id == target.id) return@withContext true
+        if (routes.containsKey(target.id)) return@withContext true
         val request = MiPlayHandshake(target.id)
         handshake = request
         busy = true; error = null; connectingId = target.id
@@ -187,13 +200,12 @@ internal object MiPlaySession {
                 checkOnline = { confirmTarget(client, request) },
                 prepare = {
                     com.lladlam.melox.usb.MeloXUsbAudioSession.stop()
-                    DlnaSession.disconnect(resumeLocal = true)
+                    if (DlnaSession.active) DlnaSession.disconnect(resumeLocal = true)
                     MeloXLanRuntime.stopCastSender()
                     MeloXLanRuntime.stopHostTogether()
                     if (MeloXLanRuntime.isGuestTogether()) MeloXLanRuntime.stopGuestTogether()
-                    releaseRoute()
                 },
-                play = { client.play(target.id) },
+                play = { client.play(miPlayGroupIds(routes.keys, target.id)) },
                 stop = { client.stop(target.id) },
                 phase = {
                     phase = it
@@ -203,8 +215,7 @@ internal object MiPlaySession {
             Log.i("MeloXMiPlay", "Output connection result=$result")
             when (result) {
                 MiPlayHandshake.Result.Connected -> {
-                    device = devices.firstOrNull { it.id == target.id } ?: target
-                    volume = null
+                    routes[target.id] = devices.firstOrNull { it.id == target.id } ?: target
                     client.queryVolume(target.id)
                 }
                 MiPlayHandshake.Result.Offline -> error = "音箱已离线或设备标识已更新，请重新搜索后选择。"
@@ -226,21 +237,34 @@ internal object MiPlaySession {
     }
 
     private fun releaseRoute() {
-        device?.let { transport?.stop(it.id) }
-        device = null; volume = null
-        volumeJob?.cancel(); desiredVolume = null
+        routes.keys.toList().forEach { remove(it) }
+        volumeJob?.cancel()
+        pending.clear()
     }
 
-    fun changeVolume(value: Float) {
-        if (!active) return
-        volume = value.coerceIn(0f, 1f); desiredVolume = volume
+    fun remove(id: String, notify: Boolean = true) {
+        disconnects.remove(id)?.cancel()
+        if (routes.remove(id) == null) return
+        levels.remove(id)
+        pending.remove(id)
+        if (notify) transport?.stop(id)
+    }
+
+    fun changeVolume(value: Float) = changeVolume(null, value)
+
+    fun changeVolume(id: String?, value: Float) {
+        if (!active || !value.isFinite()) return
+        for (target in miPlayVolumeTargets(routes.keys, id)) {
+            val next = value.coerceIn(0f, 1f)
+            levels[target] = next
+            pending[target] = next
+        }
         if (volumeJob?.isActive == true) return
         volumeJob = scope.launch {
-            while (desiredVolume != null) {
-                val target = device ?: break
-                val next = desiredVolume ?: break
-                desiredVolume = null
-                transport?.volume(target.id, next.toDouble() * 100)
+            while (pending.isNotEmpty()) {
+                val batch = pending.toMap()
+                pending.clear()
+                for ((target, next) in batch) if (target in routes) transport?.volume(target, next.toDouble() * 100)
                 delay(100)
             }
         }

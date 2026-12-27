@@ -40,32 +40,38 @@ class QQMusicFavoriteClient(
         val song = metadata?.takeIf { it.songMid == songMid }?.numericSongId
             ?.takeIf { it > 0L }?.let { SongWriteRef(it, 0) }
             ?: resolveWriteRef(songMid, session)
-        val primary = runCatching {
-            val data = postMusicu(
-                session = session,
-                module = "music.musicasset.PlaylistDetailWrite",
-                method = qqFavoriteWriteMethod(favorite),
-                param = buildWriteParam(song),
-            )
-            val retCode = findInt(data, "retCode", "retcode", "code") ?: 0
-            if (retCode != 0) throw IOException("QQ音乐账号写入返回 $retCode")
+        fun checkSession() {
+            if (sessionProvider() != session) throw IOException("QQ 音乐账号已变更，请重试")
         }
-        if (primary.isSuccess) return@withContext
-
-        // Some QQ accounts reject PlaylistDetailWrite unless the Android client
-        // has a complete device-session/QIMEI context. The authenticated Web
-        // playlist endpoints perform the same user-owned playlist operation and
-        // only consume the QQ cookies already stored locally by MeloX.
-        runCatching { legacySetFavorite(session, songMid, song, favorite) }
-            .getOrElse { fallbackError ->
-                val primaryMessage = primary.exceptionOrNull()?.message.orEmpty()
-                throw IOException(
-                    "QQ音乐${if (favorite) "收藏" else "取消收藏"}失败" +
-                        primaryMessage.takeIf(String::isNotBlank)?.let { "：$it" }.orEmpty(),
-                    fallbackError,
-                )
+        fun write(web: Boolean) {
+            checkSession()
+            val data = postMusicu(session, "music.musicasset.PlaylistDetailWrite",
+                qqFavoriteWriteMethod(favorite), buildWriteParam(song), web)
+            val result = findInt(data, "retCode", "retcode", "code") ?: 0
+            if (result != 0) throw Rejected(result)
+        }
+        // Only retry a definite rejection. A timeout may have happened after the write.
+        try {
+            write(false)
+        } catch (failure: Rejected) {
+            if (failure.code == 80105) {
+                try {
+                    write(true)
+                    return@withContext
+                } catch (_: Rejected) {
+                    // Older accounts can still use the legacy endpoint.
+                }
             }
+            checkSession()
+            try {
+                legacySetFavorite(session, songMid, song, favorite)
+            } catch (e: IOException) {
+                throw IOException("QQ 音乐未确认收藏状态（${failure.code}），请刷新收藏或重新登录后重试", e)
+            }
+        }
     }
+
+    private class Rejected(val code: Int) : IOException("QQ 音乐请求被拒绝（$code）")
 
     private fun resolveWriteRef(songMid: String, session: QQMusicSession): SongWriteRef {
         val appResult = runCatching {
@@ -122,14 +128,13 @@ class QQMusicFavoriteClient(
 
     internal fun buildWriteParam(song: SongWriteRef): JSONObject = JSONObject()
         .put("dirId", QQ_LIKED_DIRECTORY_ID)
-        .put("tid", 0)
-        .put("bFmtUtf8", true)
         .put(
             "v_songInfo",
             JSONArray().put(
                 JSONObject()
                     .put("songId", song.songId)
-                    .put("songType", song.songType),
+                    // Directory entries use the playlist song type, not the catalog track type.
+                    .put("songType", 13),
             ),
         )
 
@@ -152,6 +157,7 @@ class QQMusicFavoriteClient(
         module: String,
         method: String,
         param: JSONObject,
+        web: Boolean = false,
     ): JSONObject {
         val payload = JSONObject()
             .put(
@@ -174,13 +180,17 @@ class QQMusicFavoriteClient(
                     .put("param", param),
             )
 
+        if (web) payload.put("comm", JSONObject()
+            .put("ct", 20).put("cv", 4747474).put("uin", session.uin)
+            .put("platform", "yqq.json").put("format", "json")
+            .put("g_tk", hash33(session.musicKey)).put("authst", session.musicKey))
         val payloadStr = payload.toString()
-        val sign = QQMusicSigner.zzcSign(payloadStr)
-        val url = "https://u.y.qq.com/cgi-bin/musicu.fcg?sign=$sign"
-
+        val endpoint = "https://u.y.qq.com/cgi-bin/musicu.fcg"
+        val url = if (web) endpoint else "$endpoint?sign=${QQMusicSigner.zzcSign(payloadStr)}"
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "QQMusic $AndroidClientVersion(android 15)")
+            .header("User-Agent", if (web) DesktopUserAgent else "QQMusic $AndroidClientVersion(android 15)")
+            .apply { if (web) header("Referer", "https://y.qq.com/").header("Origin", "https://y.qq.com") }
             .header(com.lladlam.melox.core.network.RetryInterceptor.NO_RETRY_HEADER, "true")
             .apply { if (session.cookie.isNotBlank()) header("Cookie", session.cookie) }
             .post(payloadStr.toRequestBody(JsonMediaType))
@@ -192,16 +202,12 @@ class QQMusicFavoriteClient(
             if (body.isBlank()) throw IOException("QQ音乐账号写入返回空响应")
             val root = runCatching { JSONObject(body) }
                 .getOrElse { throw IOException("QQ音乐账号写入返回无法解析的数据", it) }
-            val req = root.optJSONObject("req_0")
-                ?: throw IOException("QQ音乐账号写入响应缺少 req_0")
-            val code = req.optInt("code", 0)
-            if (code != 0) {
-                throw IOException(
-                    req.optString("message")
-                        .ifBlank { req.optString("msg") }
-                        .ifBlank { "QQ音乐账号写入错误码 $code" },
-                )
-            }
+            val outer = root.optInt("code", 0)
+            if (outer != 0) throw Rejected(outer)
+            val req = root.optJSONObject("req_0") ?: throw IOException("QQ 音乐未确认请求")
+            val code = req.optInt("code", Int.MIN_VALUE)
+            if (code == Int.MIN_VALUE) throw IOException("QQ 音乐响应缺少状态")
+            if (code != 0) throw Rejected(code)
             return req.optJSONObject("data") ?: JSONObject()
         }
     }
@@ -252,6 +258,7 @@ class QQMusicFavoriteClient(
             .url(builder.build())
             .header("User-Agent", DesktopUserAgent)
             .header("Referer", "https://y.qq.com/n/yqq/playlist")
+            .header(com.lladlam.melox.core.network.RetryInterceptor.NO_RETRY_HEADER, "true")
             .header("Cookie", session.cookie)
             .get()
             .build()
@@ -261,7 +268,8 @@ class QQMusicFavoriteClient(
             if (body.isBlank()) throw IOException("QQ音乐 Web 收藏返回空响应")
             val json = runCatching { JSONObject(stripJsonp(body)) }
                 .getOrElse { throw IOException("QQ音乐 Web 收藏响应无法解析", it) }
-            val code = firstInt(json, "code") ?: -1
+            val code = listOfNotNull(firstInt(json, "code"), firstInt(json, "retcode", "retCode"))
+                .let { codes -> codes.firstOrNull { it != 0 } ?: codes.firstOrNull() ?: -1 }
             if (code != 0) throw IOException(json.optString("msg").ifBlank { "QQ音乐 Web 收藏错误码 $code" })
         }
     }
