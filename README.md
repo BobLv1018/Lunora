@@ -1,5 +1,10 @@
 # Lunora
 
+## 独立包名 0.10.35
+
+指定 `-PlunoraPackage=com.kugou.android` 构建独立版。该包名与酷狗音乐冲突，默认仍用 `com.luna.music`。仅在包名与签名均一致时覆盖安装。公开下载见 [独立版发布页](https://github.com/BobLv1018/Lunora-Android/releases/tag/kugou-v0.10.35)，个人签名产物仅供本机使用。
+
+
 ### Android 公开发行版
 
 [公开源码与安装说明](https://github.com/BobLv1018/Lunora-Android)单独维护。[0.10.34 正式版](https://github.com/BobLv1018/Lunora-Android/releases/tag/v0.10.34)仅提供 com.luna.music 的双 ARM 通用包。私有开发仓库继续走原同步流程。不要把私有分支、历史、工作目录或日常安装包推到公开仓库。公开版以独立目录、独立构建和公开版说明为准，使用 Google Material Icons Round，排除私有服务参数、受限 PV 及原字体。

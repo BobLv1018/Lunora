@@ -1,5 +1,12 @@
 # Lunora 项目地图
 
+## 0.10.35 · B 站与签名分流
+
+BilibiliProvider 接入 HomeFeedCapability，以音乐区榜单元数据构建首页。仅对用户实际选播的作品解析音轨。30251 需要已登录、选择 Hi-Res 或 Master、服务明确返回音轨及解码支持。安卓播放器优先用可用的 FFmpeg 处理封装 FLAC，普通 AAC 30280 标为 High。徽章依据接口数据，不能作为播放授权。
+
+公开仓库独立版使用 kugou-v 标签、update-kugou.json 与专用 APK 文件名。标准版 update.json 与 Latest 单独维护。个人版与公开版签名不同，个人版不接受不兼容的上游安装包。
+
+
 ## 0.10.34 · 导航降级与公开分发
 
 - NavigationRailLens 和 DockedChrome 在没有折射时复用 navigationSlotDrag，点击仍由各标签处理。电视播放器和播放器设置需等待窗口获得焦点、控件完成布局后再请求初始焦点。电视独立用例需模拟实际入口的方向键输入模式。

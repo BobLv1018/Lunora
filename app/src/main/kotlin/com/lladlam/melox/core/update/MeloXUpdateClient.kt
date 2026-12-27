@@ -36,9 +36,12 @@ class MeloXUpdateClient(
     private val httpClient: OkHttpClient = MeloXHttpClient.shared,
     routing: MeloXGitHubRouting? = null,
 ) {
+    // Personal builds have a different signer. Upstream APKs cannot update them.
+    private val personalAlternate = context?.packageName == "com.kugou.android"
     private val routing = routing ?: context?.let { MeloXGitHubRouting(it, httpClient) }
 
     suspend fun latestStableRelease(forceSourceBenchmark: Boolean = false): MeloXRelease = withContext(Dispatchers.IO) {
+        check(!personalAlternate) { "个人签名版请使用同签名安装包更新" }
         val router = requireNotNull(routing) { "Context is required for update requests" }
         var lastError: Throwable? = null
         val sources = router.candidates(forceSourceBenchmark)
