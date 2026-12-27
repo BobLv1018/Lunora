@@ -29,6 +29,18 @@ private fun JSONObject.expiry(vararg keys: String): Long? {
     return null
 }
 
+internal fun qishuiMembershipLabel(user: JSONObject, now: Long = System.currentTimeMillis()): String? {
+    val details = user.optJSONObject("vip_info") ?: user
+    val expiry = details.expiry("vip_expire_time", "expire_time", "expireTime")
+    if (expiry != null && expiry <= now) return null
+    val superVip = details.flag("is_svip", "is_super_vip", "isSvip") ?: user.flag("is_svip", "is_super_vip")
+    return when {
+        superVip == true -> "汽水音乐 SVIP"
+        (details.flag("is_vip", "isVip") ?: user.flag("is_vip", "isVip")) == true -> "汽水音乐 VIP"
+        else -> null
+    }
+}
+
 internal fun bilibiliMembership(data: JSONObject, owner: String): AccountMembership? {
     if (data.has("isLogin") && !data.optBoolean("isLogin")) return AccountMembership(false)
     val mid = data.optLong("mid")
@@ -46,7 +58,7 @@ internal fun bilibiliMembership(data: JSONObject, owner: String): AccountMembers
 }
 
 internal fun qqProfileMembership(record: JSONObject): Boolean? {
-    for (container in listOf("vip", "vipInfo", "vip_info", "vipinfo", "")) {
+    for (container in listOf("vip", "vipInfo", "vip_info", "vipinfo", "identity", "")) {
         val flags = if (container.isEmpty()) record else record.optJSONObject(container) ?: continue
         flags.flag("is_vip", "isvip", "isVip", "isVIP", "isGreenVip", "is_green_vip", "vip")
             ?.let { return it }
@@ -56,44 +68,72 @@ internal fun qqProfileMembership(record: JSONObject): Boolean? {
 
 internal fun qqAccountMembership(data: JSONObject, owner: String): AccountMembership? {
     if (data.optInt("code", 0) != 0) return null
-    val user = data.optJSONObject("userinfo")
-    for (block in listOfNotNull(data, user)) {
+    val user = data.optJSONObject("userinfo") ?: data.optJSONObject("userInfo")
+    val info = data.optJSONObject("vipInfo") ?: data.optJSONObject("vip_info") ?: data.optJSONObject("vipinfo")
+    for (block in listOfNotNull(data, user, info)) {
         val id = block.optString("uin").trim().removePrefix("o").trimStart('0')
         if (id.isNotEmpty() && id.all(Char::isDigit) && id != owner.trimStart('0')) return null
     }
-    val identity = data.optJSONObject("identity")
-    val vip = identity?.flag("vip", "isVip") ?: qqProfileMembership(data)
+    val identity = data.optJSONObject("identity") ?: user?.optJSONObject("identity") ?: info?.optJSONObject("identity")
+    val vip = identity?.flag("vip", "isVip") ?: qqProfileMembership(data) ?: user?.let(::qqProfileMembership)
     val deluxe = identity?.flag("HugeVip", "huge_vip", "hugeVip")
-    val superVip = data.flag("svip", "isSvip", "isSVIP", "is_svip", "isSuperVip")
-        ?: identity?.flag("svip", "isSvip", "is_svip", "SuperVip")
-        ?: user?.flag("svip", "isSvip")
+    val superVip = listOfNotNull(data, identity, info, user, data.optJSONObject("vip")).firstNotNullOfOrNull {
+        it.flag("svip", "isSvip", "isSVIP", "is_svip", "isSuperVip", "SuperVip", "is_super_vip")
+    }
     // A missing basic flag and svip=0 alone say nothing about ordinary membership.
     if (superVip == true || deluxe == true || vip == true) {
-        val end = if (superVip == true) data.expiry("svipEnd", "svip_end")
-            else if (deluxe == true) identity?.expiry("HugeVipEnd", "huge_vip_end")
-            else user?.expiry("expire", "expireTime") ?: data.expiry("expireTime")
-        return AccountMembership(true, end, superVip = superVip == true)
+        val baseEnd = user?.expiry("expire", "expireTime") ?: info?.expiry("expireTime", "expire_time")
+            ?: data.expiry("expireTime", "expire_time")
+        val deluxeEnd = identity?.expiry("HugeVipEnd", "huge_vip_end")
+        val superEnd = listOfNotNull(data, identity, info, user).firstNotNullOfOrNull {
+            it.expiry("svipEnd", "svip_end", "svipExpireTime")
+        }
+        val end = when {
+            superVip == true && superEnd == null -> null
+            deluxe == true && deluxeEnd == null -> null
+            vip == true && baseEnd == null && deluxe != true && superVip != true -> null
+            else -> listOfNotNull(baseEnd.takeIf { vip == true }, deluxeEnd.takeIf { deluxe == true },
+                superEnd.takeIf { superVip == true }).maxOrNull()
+        }
+        return AccountMembership(true, end, superVip = superVip == true, superUntil = superEnd)
     }
     return vip?.let { AccountMembership(it) }
 }
 
+internal fun neteaseProfileLabel(profile: JSONObject, now: Long = System.currentTimeMillis()): String? {
+    val membership = neteaseAccountMembership(JSONObject().put("code", 200).put("data", profile),
+        profile.optString("userId")) ?: return null
+    if (!membership.visibleAt(now)) return null
+    return if (membership.superVip && (membership.superUntil ?: Long.MAX_VALUE) > now) "网易云 SVIP" else "网易云 VIP"
+}
+
 internal fun neteaseAccountMembership(response: JSONObject, owner: String?): AccountMembership? {
     if (response.optInt("code", -1) != 200) return null
-    val data = response.optJSONObject("data") ?: return null
-    val id = data.optLong("userId", 0L)
-    if (id > 0L && owner?.toLongOrNull() != null && owner.toLong() != id) return null
+    val outer = response.optJSONObject("data") ?: return null
+    val data = outer.optJSONObject("vipInfo") ?: outer
+    val profile = outer.optJSONObject("profile") ?: data.optJSONObject("profile")
+    val rights = data.optJSONObject("vipRights") ?: outer.optJSONObject("vipRights") ?: profile?.optJSONObject("vipRights")
+    val expected = owner?.toLongOrNull()
+    if (expected != null && listOfNotNull(outer, data, profile, rights).any {
+            val id = it.optLong("userId", it.optLong("user_id"))
+            id > 0L && id != expected
+        }) return null
     // Renewal flags, historic levels and a music package are not a current VIP subscription.
-    val associator = data.optJSONObject("associator") ?: data.optJSONObject("vipRights")?.optJSONObject("associator")
+    val associator = data.optJSONObject("associator") ?: rights?.optJSONObject("associator")
     val expiry = associator?.expiry("expireTime", "expire_time") ?: data.expiry("vipExpireTime")
-    val active = data.flag("isVip", "isVIP", "isBlackVip") ?: associator?.flag("isVip", "valid")
-    val plus = data.optJSONObject("redplus") ?: data.optJSONObject("vipRights")?.optJSONObject("redplus")
+    val active = data.flag("isVip", "isVIP", "isBlackVip") ?: associator?.flag("isVip", "valid", "isValid")
+    val plus = data.optJSONObject("redplus") ?: data.optJSONObject("redPlus") ?: rights?.optJSONObject("redplus") ?: rights?.optJSONObject("redPlus")
     val plusExpiry = plus?.expiry("expireTime", "expire_time") ?: data.expiry("svipExpireTime")
     val plusFlag = data.flag("isSvip", "isSVIP", "isSuperVip", "isRedPlus")
         ?: plus?.flag("valid", "isVip", "isValid")
+    val type = data.optInt("vipType", profile?.optInt("vipType", -1) ?: -1)
     if (active != false && (plusFlag == true || plusFlag == null && plusExpiry != null)) {
-        return AccountMembership(true, expiry ?: plusExpiry, superVip = true, superUntil = plusExpiry)
+        val end = if (plusFlag == true && plusExpiry == null) null
+            else if ((active == true || type > 0) && expiry == null) null
+            else listOfNotNull(expiry, plusExpiry).maxOrNull()
+        return AccountMembership(true, end, superVip = true, superUntil = plusExpiry)
     }
     if (active != null) return AccountMembership(active, expiry)
     if (expiry != null) return AccountMembership(true, expiry)
-    return data.optInt("vipType", -1).takeIf { it >= 0 }?.let { AccountMembership(it > 0) }
+    return type.takeIf { it >= 0 }?.let { AccountMembership(it > 0) }
 }

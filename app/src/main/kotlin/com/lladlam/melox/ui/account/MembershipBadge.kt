@@ -18,8 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun BoxScope.AvatarMembership(source: MusicSource) {
-    val label = serviceMembership(source) ?: return
+internal fun BoxScope.AvatarMembership(source: MusicSource, fallback: String? = null) {
+    val label = serviceMembership(source, fallback = fallback) ?: return
     val text = when {
         label.contains("超级大会员") -> "SVIP"
         label.contains("大会员") -> "大会员"

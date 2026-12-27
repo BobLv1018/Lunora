@@ -1,5 +1,10 @@
 # Lunora 项目地图
 
+## 个人中心与会员展示 · 0.10.37
+
+QQ 音乐和哔哩哔哩共用 ProviderAccountHomeScreen，使用当前主账号的身份与会话版本作为页面边界，独立播放账号不参与个人资料展示。收藏夹与最近播放分别来自 UserLibraryCapability 和按来源区分的 PlaybackHistory。会员状态仅用于展示，优先读取按服务和会话隔离的状态，资料中的已确认标志用于补充。不得从登录态、会员歌曲、历史等级或年费标志推断当前会员权益。
+
+
 ## 登录与媒体卡片 · 0.10.36
 
 BilibiliLoginScreen 通过 Activity Result 启动非导出的 BilibiliLoginActivity。WebView 不进入主窗口共享转场和玻璃图层，登录结果只传递状态。系统媒体控制的布局和按钮偏好共用同一份列表。兼容命令保留在会话回调中，不重复发布。迷你播放器由 DockMotion 匹配控件，共享容器的进度驱动正反向交接。

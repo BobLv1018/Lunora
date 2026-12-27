@@ -42,8 +42,8 @@ import com.lladlam.melox.ui.meloXHaptic
 import com.lladlam.melox.core.account.NeteaseAccountProfile
 import com.lladlam.melox.ui.settings.dockButtonSlots
 import com.lladlam.melox.core.music.model.MusicSource
-import com.lladlam.melox.core.provider.qqmusic.QQMusicSessionStore
-import com.lladlam.melox.ui.account.QQAccountHomeScreen
+import com.lladlam.melox.ui.account.providerProfileId
+import com.lladlam.melox.ui.account.ProviderAccountHomeScreen
 import androidx.compose.material3.MaterialTheme
 import com.lladlam.melox.ui.glass.MeloXSymbol
 import com.lladlam.melox.ui.glass.MeloXSymbolIcon
@@ -241,11 +241,9 @@ internal fun DockedChrome(
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .pointerInput(Unit) { detectTapGestures { } }) {
                 CompositionLocalProvider(com.lladlam.melox.ui.glass.LocalMeloXBackdrop provides null) {
-                    val qq = if (accountSource == MusicSource.QQMusic) remember(app) {
-                        QQMusicSessionStore.read(app).takeIf { it.isLoggedIn }?.uin
-                    } else null
+                    val id = remember(accountSource, app) { providerProfileId(app, accountSource) }
                     when {
-                        qq != null -> QQAccountHomeScreen(qq, embedded = true) { viewingAccount = false }
+                        id != null && accountSource != null -> ProviderAccountHomeScreen(accountSource, id, embedded = true) { viewingAccount = false }
                         netease != null && (accountSource == MusicSource.Netease || accountSource == null) ->
                             com.lladlam.melox.ui.account.AccountHomeScreen(netease.userId, { viewingAccount = false }, embedded = true)
                         else -> Column(Modifier.fillMaxSize().statusBarsPadding().padding(20.dp)) {

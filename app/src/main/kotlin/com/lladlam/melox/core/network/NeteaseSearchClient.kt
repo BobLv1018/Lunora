@@ -87,6 +87,7 @@ class NeteaseSearchClient(
                 .takeIf(String::isNotBlank)
                 ?.let(::secureUrl),
             vipType = profile.optInt("vipType", 0),
+            membershipLabel = com.lladlam.melox.core.account.neteaseProfileLabel(profile),
             signature = profile.optString("signature").takeIf(String::isNotBlank),
         )
     }

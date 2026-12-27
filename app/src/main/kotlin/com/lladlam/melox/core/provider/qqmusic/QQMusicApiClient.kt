@@ -47,6 +47,7 @@ data class QQMusicAccountProfile(
     val nickname: String,
     val avatarUrl: String?,
     val vip: Boolean = false,
+    val superVip: Boolean = false,
 )
 
 internal fun qqHasMembership(record: JSONObject): Boolean =
@@ -107,12 +108,15 @@ class QQMusicApiClient(
                     data.optString("avatar"),
                     data.optString("avatarUrl"),
                 ).filterNotNull().firstOrNull(String::isNotBlank)?.let(::secureUrl)
+                val membership = com.lladlam.melox.core.account.qqAccountMembership(data, session.uin)
+                    ?: creator?.let { com.lladlam.melox.core.account.qqAccountMembership(it, session.uin) }
+                val now = System.currentTimeMillis()
                 return@withContext QQMusicAccountProfile(
                     uin = session.uin,
                     nickname = nickname,
                     avatarUrl = avatar,
-                    vip = com.lladlam.melox.core.account.qqProfileMembership(data)
-                        ?: (creator != null && qqHasMembership(creator)),
+                    vip = membership?.visibleAt(now) == true,
+                    superVip = membership?.superVip == true && (membership.superUntil ?: Long.MAX_VALUE) > now,
                 )
             }
         }
@@ -142,7 +146,7 @@ class QQMusicApiClient(
             displayName = profile.nickname,
             avatarUrl = profile.avatarUrl,
             subtitle = "QQ ${profile.uin}",
-            membership = if (profile.vip) "QQ 音乐 VIP" else null,
+            membership = if (!profile.vip) null else if (profile.superVip) "QQ 音乐 SVIP" else "QQ 音乐 VIP",
         )
     }
 
@@ -451,6 +455,13 @@ class QQMusicApiClient(
             .put("outCharset", "utf-8")
             .put("notice", 0)
             .put("need_new_code", 1)
+        // The membership endpoint needs the music session, including its login family.
+        // Use the same authenticated fields as the library client, only for this endpoint.
+        if (module == "VipLogin.VipLoginInter" && session.isLoggedIn) {
+            comm.put("qq", session.uin).put("uin", session.uin)
+                .put("authst", session.musicKey).put("tmeAppID", "qqmusic")
+                .put("tmeLoginType", qqMusicLoginType(session.musicKey))
+        }
         val payload = JSONObject()
             .put("comm", comm)
             .put(

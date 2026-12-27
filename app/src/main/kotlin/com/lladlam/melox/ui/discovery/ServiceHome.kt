@@ -80,7 +80,8 @@ private fun CloudMenu(open: () -> Unit) {
             .clickable(role = Role.Button, onClick = open)) {
             WelcomeAvatar(launch?.profile, large = false)
         } else ServiceButton(MeloXSymbol.Ellipsis, "打开侧栏", action = open)
-        if (launch?.visible != true) AvatarMembership(MusicSource.Netease)
+        if (launch?.visible != true) AvatarMembership(MusicSource.Netease,
+            launch?.takeIf { it.source == MusicSource.Netease }?.profile?.membership)
     }
 }
 

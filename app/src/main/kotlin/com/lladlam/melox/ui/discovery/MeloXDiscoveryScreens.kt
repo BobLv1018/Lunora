@@ -632,7 +632,7 @@ private fun NeteaseHomeDataScreen(
             accountId = profile.userId.toString(),
             name = profile.nickname.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) } ?: stringResource(R.string.home_netease_user),
             avatarUrl = profile.avatarUrl,
-            membership = if (profile.vipType > 0) "网易云 VIP" else null,
+            membership = profile.membershipLabel,
             subtitle = profile.signature
                 ?.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) }
                 ?: stringResource(R.string.home_profile_subtitle),
@@ -1063,6 +1063,12 @@ private fun ProviderHomeDataScreen(
     val scriptHome = LocalScriptHome.current
     val accountEpochs by com.lladlam.melox.core.music.provider.ProviderAccountChanges.epochs.collectAsState()
     val owner = accountEpochs[source] ?: 0L
+    val biliId = remember(source, owner, scriptHome) {
+        if (source == MusicSource.Bilibili && scriptHome == null)
+            com.lladlam.melox.ui.account.providerProfileId(context, source) else null
+    }
+    var showingProfile by rememberSaveable(source, biliId, owner) { mutableStateOf(false) }
+    val avatarHost = LocalWelcomeAvatar.current
     val qqScope = remember(source, owner, scriptHome == null) {
         if (source == MusicSource.QQMusic && scriptHome == null) MeloXMusicProviders.catalogScope(context, source) else null
     }
@@ -1269,7 +1275,13 @@ private fun ProviderHomeDataScreen(
                     error
                 },
                 onRefresh = { refresh() },
-                onOpenSettings = onOpenSettings,
+                onOpenSettings = {
+                    if (biliId == null) onOpenSettings() else {
+                        avatarHost?.settingsOrigin = null
+                        onDetailSelected()
+                        showingProfile = true
+                    }
+                },
                 activeAction = null,
                 onQuickAction = { action ->
                     when (action) {
@@ -1289,6 +1301,12 @@ private fun ProviderHomeDataScreen(
                 selectedCollectionKey = selectedCollection?.key,
                 sharedTransitionScope = sharedScope,
             )
+        }
+        if (biliId != null) {
+            HomeOverlayPage(shown = showingProfile, originKey = "home_bili_profile", originCornerRadius = 21.dp,
+                onBack = { showingProfile = false }) {
+                com.lladlam.melox.ui.account.ProviderAccountHomeScreen(source, biliId) { showingProfile = false }
+            }
         }
         HomeOverlayPage(
             shown = selectedCollection != null,
@@ -1740,6 +1758,7 @@ private fun HomeAccountButton(source: MusicSource, account: HomeAccountUi?, onOp
             }
             .graphicsLayer { alpha = if (launch?.visible == true && launch.destination != null) 0f else 1f }
             .accountAvatarFlight()
+            .then(if (source == MusicSource.Bilibili) Modifier.meloXMorphOrigin("home_bili_profile", 21.dp) else Modifier)
             .semantics {
                 contentDescription = accountDescription
                 role = Role.Button
@@ -1751,7 +1770,7 @@ private fun HomeAccountButton(source: MusicSource, account: HomeAccountUi?, onOp
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.matchParentSize().clip(CircleShape)) { WelcomeAvatar(profile, large = false) }
-        if (launch?.source == null || launch.source == source) AvatarMembership(source)
+        if (launch?.source == null || launch.source == source) AvatarMembership(source, account?.membership ?: profile?.membership)
     }
 }
 

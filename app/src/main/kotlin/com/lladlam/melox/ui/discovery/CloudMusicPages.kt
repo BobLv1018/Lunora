@@ -222,9 +222,9 @@ internal fun CloudDrawer(
                             color = ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (session.isLoggedIn) {
                             val badge = com.lladlam.melox.ui.account.serviceMembership(
-                                MusicSource.Netease, fallback = "网易云 VIP".takeIf { (account?.vipType ?: 0) > 0 },
+                                MusicSource.Netease, fallback = account?.membershipLabel ?: cached?.membership,
                             )
-                            if (badge != null) com.lladlam.melox.ui.account.MembershipBadge("VIP")
+                            if (badge != null) com.lladlam.melox.ui.account.MembershipBadge(badge.substringAfterLast(' '))
                         }
                         MeloXSymbolIcon(MeloXSymbol.ChevronRight, Modifier.size(14.dp), ink, iconSize = 13.sp)
                     }

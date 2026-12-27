@@ -30,6 +30,23 @@ class BilibiliWindowTest {
         else -> emptyList()
     }
 
+    @Test fun primaryProfileFollowsAccountChangesAndLogout() {
+        val app = RuntimeEnvironment.getApplication()
+        val store = com.lladlam.melox.core.provider.bilibili.BilibiliSessionStore
+        val source = com.lladlam.melox.core.music.model.MusicSource.Bilibili
+        fun target() = com.lladlam.melox.ui.account.providerProfileId(app, source)
+        assertNull(target())
+        try {
+            for (id in listOf("42", "93")) {
+                store.write(app, "DedeUserID=" + id + "; SESSDATA=fixture; bili_jct=fixture")
+                assertEquals(id, target())
+            }
+        } finally {
+            store.clear(app, clearWebCookies = false)
+        }
+        assertNull(target())
+    }
+
     private fun frames() {
         repeat(12) {
             Snapshot.sendApplyNotifications()

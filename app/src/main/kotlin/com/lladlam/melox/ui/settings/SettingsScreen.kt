@@ -338,7 +338,7 @@ private sealed interface SettingsInlineOverlay {
     data class Account(val userId: Long) : SettingsInlineOverlay {
         override val originKey: String get() = "settings_account_row"
     }
-    data class QQAccount(val uin: String) : SettingsInlineOverlay {
+    data class ProviderProfile(val source: MusicSource, val uin: String) : SettingsInlineOverlay {
         override val originKey: String get() = "settings_account_row"
     }
 }
@@ -414,11 +414,11 @@ fun SettingsScreen(
     val statusBarTop = rememberMeloXStableStatusBarHeight()
     val welcome = LocalWelcomeAvatar.current
     val fromAvatar = welcome?.settingsOrigin != null
-    val qqRevision by QQMusicSessionStore.accountRevision.collectAsState()
-    val qqLoggedIn = remember(qqRevision, loginRevision, source) {
-        source == MusicSource.QQMusic && QQMusicSessionStore.read(context).isLoggedIn
+    val accountEpochs by com.lladlam.melox.core.music.provider.ProviderAccountChanges.epochs.collectAsState()
+    val selectedOwner = remember(source, loginRevision, accountEpochs[source]) {
+        com.lladlam.melox.ui.account.providerProfileId(context, source)
     }
-    val accountSource = MusicSource.QQMusic.takeIf { qqLoggedIn }
+    val accountSource = source.takeIf { selectedOwner != null || (it == MusicSource.Netease && session.isLoggedIn) }
         ?: welcome?.source ?: MusicSource.Netease.takeIf { session.isLoggedIn }
     val settingsList = if (fromAvatar) remember { androidx.compose.foundation.lazy.LazyListState() }
         else androidx.compose.foundation.lazy.rememberLazyListState()
@@ -461,8 +461,8 @@ fun SettingsScreen(
                                 if (welcome != null) welcome.revision++
                             },
                             onLogin = onLogin,
-                            onOpenQQAccount = { uin ->
-                                val next = SettingsInlineOverlay.QQAccount(uin)
+                            onOpenProviderProfile = { provider, uin ->
+                                val next = SettingsInlineOverlay.ProviderProfile(provider, uin)
                                 retainedOverlay = next
                                 activeOverlay = next
                             },
@@ -586,8 +586,8 @@ fun SettingsScreen(
                                 onBack = { activeOverlay = null },
                             )
                         }
-                        is SettingsInlineOverlay.QQAccount -> {
-                            com.lladlam.melox.ui.account.QQAccountHomeScreen(currentOverlay.uin) {
+                        is SettingsInlineOverlay.ProviderProfile -> {
+                            com.lladlam.melox.ui.account.ProviderAccountHomeScreen(currentOverlay.source, currentOverlay.uin) {
                                 activeOverlay = null
                             }
                         }
@@ -641,7 +641,7 @@ private fun SettingsAccountCard(
     session: NeteaseSessionStore,
     onAccountChanged: () -> Unit,
     onLogin: () -> Unit,
-    onOpenQQAccount: (String) -> Unit,
+    onOpenProviderProfile: (MusicSource, String) -> Unit,
     onOpenAccount: (() -> Unit)?,
     onOpenServices: (() -> Unit)?,
 ) {
@@ -657,9 +657,9 @@ private fun SettingsAccountCard(
     val openLoginDialog: () -> Unit = { showLoginDialog = true }
     var loginTarget by remember { mutableStateOf<MusicSource?>(null) }
     // Both entry points use the current main account, never the optional playback account.
-    val openQQ: () -> Unit = {
-        val qq = QQMusicSessionStore.read(context)
-        if (qq.isLoggedIn) onOpenQQAccount(qq.uin) else loginTarget = MusicSource.QQMusic
+    fun openProvider(source: MusicSource) {
+        val id = com.lladlam.melox.ui.account.providerProfileId(context, source)
+        if (id != null) onOpenProviderProfile(source, id) else loginTarget = source
     }
     var revision by remember { mutableIntStateOf(0) }
     LaunchedEffect(revision) { if (revision > 0) onAccountChanged() }
@@ -698,7 +698,8 @@ private fun SettingsAccountCard(
             leading = {
                 Box {
                     SettingsAvatar(portrait)
-                    if (accountSource != null) AvatarMembership(accountSource)
+                    if (accountSource != null) AvatarMembership(accountSource,
+                        netease?.membershipLabel ?: portrait?.membership)
                 }
             },
             detail = accountSource?.let {
@@ -708,7 +709,7 @@ private fun SettingsAccountCard(
             chevronTint = accent,
             onClick = when {
                 netease != null -> onOpenAccount ?: onLogin
-                accountSource == MusicSource.QQMusic -> openQQ
+                accountSource == MusicSource.QQMusic || accountSource == MusicSource.Bilibili -> ({ openProvider(accountSource) })
                 accountSource == MusicSource.Netease -> onOpenServices
                 else -> openLoginDialog
             },
@@ -742,8 +743,8 @@ private fun SettingsAccountCard(
     // ── 平台选择弹窗：8 行平台入口，网易云走既有登录回调，其余走全屏登录覆盖层 ──
     if (showLoginDialog) {
         // 登录态：网易云走 session（Compose 状态自动重组），其余音源 remember(revision) 重读磁盘。
-        val qqRevision by QQMusicSessionStore.accountRevision.collectAsState()
-        val dialogRows = remember(revision, session.cookie, qqRevision) {
+        val accountEpochs by com.lladlam.melox.core.music.provider.ProviderAccountChanges.epochs.collectAsState()
+        val dialogRows = remember(revision, session.cookie, accountEpochs) {
             listOf(
                 LoginPlatformRow("网易云音乐", MusicSource.Netease, session.isLoggedIn),
                 LoginPlatformRow("QQ 音乐", MusicSource.QQMusic, accountManager.state(MusicSource.QQMusic).loggedIn),
@@ -773,7 +774,7 @@ private fun SettingsAccountCard(
                                     session.profile != null -> (onOpenAccount ?: onLogin)()
                                     else -> onOpenServices?.invoke()
                                 }
-                                MusicSource.QQMusic -> openQQ()
+                                MusicSource.QQMusic, MusicSource.Bilibili -> openProvider(row.source)
                                 MusicSource.Jellyfin -> showJellyfinDialog = true
                                 else -> loginTarget = row.source
                             }

@@ -41,7 +41,7 @@ import com.lladlam.melox.core.music.provider.MusicProviderSelectionStore
 import com.lladlam.melox.core.music.provider.ProviderAccountManager
 import com.lladlam.melox.core.music.provider.UserLibraryCapability
 import com.lladlam.melox.core.network.NeteaseSearchClient
-import com.lladlam.melox.core.provider.qqmusic.QQMusicSessionStore
+import com.lladlam.melox.core.music.provider.ProviderAccountChanges
 import com.lladlam.melox.ui.glass.MeloXSymbol
 import com.lladlam.melox.ui.glass.MeloXSymbolIcon
 import com.lladlam.melox.ui.glass.MeloXSymbolVariant
@@ -162,7 +162,7 @@ private fun currentOwner(context: Context): Owner? {
 private suspend fun fetchProfile(context: Context, owner: Owner): WelcomeProfile? {
     val profile = if (owner.source == MusicSource.Netease) {
         val data = NeteaseSearchClient().accountProfile(NeteaseSessionStore.readCookie(context))
-        WelcomeProfile(data.nickname, data.avatarUrl, if (data.vipType > 0) "网易云 VIP" else null)
+        WelcomeProfile(data.nickname, data.avatarUrl, data.membershipLabel)
     } else {
         val provider = MeloXMusicProviders.create(context).require(owner.source) as? UserLibraryCapability
         val data = provider?.accountSummary() ?: return null
@@ -256,8 +256,8 @@ internal fun WelcomeHost(enabled: Boolean, content: @Composable () -> Unit) {
     val state = remember { WelcomeAvatarState(enabled && !first && !tv && duration > 0) }
     val showIntro = enabled && intro
     val selection by MusicProviderSelectionStore.changes.collectAsState()
-    val qqRevision by QQMusicSessionStore.accountRevision.collectAsState()
-    LaunchedEffect(selection, qqRevision, state.revision) {
+    val accountEpochs by ProviderAccountChanges.epochs.collectAsState()
+    LaunchedEffect(selection, accountEpochs, state.revision) {
         try {
             state.loadProfile(context)
         } catch (cancel: CancellationException) {

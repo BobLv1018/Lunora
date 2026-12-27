@@ -13,6 +13,38 @@ class AccountMembershipTest {
         JSONObject().put("code", 200).put("data", JSONObject(json)), "42"
     )
 
+
+    @Test fun qqNestedMembershipAndOwner() {
+        assertTrue(qq("""{"userInfo":{"uin":"o0042","identity":{"HugeVip":1}}}""")!!.active)
+        assertTrue(qq("""{"vip_info":{"is_svip":1}}""")!!.superVip)
+        assertNull(qq("""{"vipInfo":{"uin":"43","isSvip":true}}"""))
+        assertFalse(qq("""{"userInfo":{"isVip":false}}""")!!.active)
+    }
+
+    @Test fun downgradeOnlyTheExpiredTier() {
+        val qq = qq("""{"svip":1,"svipEnd":1800000000,"identity":{"vip":1},"userinfo":{"expire":1800000099}}""")!!
+        assertTrue(qq.visibleAt(now))
+        assertEquals(now, qq.superUntil)
+        val profile = JSONObject("""{"vipRights":{"redPlus":{"expireTime":1800000000},"associator":{"expireTime":1800000010}}}""")
+        assertEquals("网易云 SVIP", neteaseProfileLabel(profile, now - 1))
+        assertEquals("网易云 VIP", neteaseProfileLabel(profile, now))
+        assertNull(neteaseProfileLabel(profile, now + 10_000))
+    }
+
+    @Test fun nestedNeteaseRightsAreOwnerBound() {
+        assertTrue(net("""{"vipInfo":{"userId":42,"redPlus":{"isValid":true}}}""")!!.superVip)
+        assertNull(net("""{"userId":42,"vipInfo":{"userId":43,"isSvip":true}}"""))
+        assertTrue(net("""{"profile":{"vipType":11}}""")!!.active)
+        assertFalse(net("""{"vipInfo":{"isVip":false,"isSvip":true}}""")!!.active)
+    }
+
+    @Test fun qishuiUsesExplicitStatusAndRespectsExpiry() {
+        assertEquals("汽水音乐 VIP", qishuiMembershipLabel(JSONObject("""{"is_vip":1}"""), now))
+        assertEquals("汽水音乐 SVIP", qishuiMembershipLabel(JSONObject("""{"vip_info":{"is_svip":1}}"""), now))
+        assertNull(qishuiMembershipLabel(JSONObject("""{"vip_info":{"is_svip":true,"expire_time":1800000000}}"""), now))
+        assertNull(qishuiMembershipLabel(JSONObject("""{"level":8}"""), now))
+    }
+
     @Test fun songBadgesIgnorePurchasesDownloadFeesAndViewerStatus() {
         assertTrue(neteaseVipTrack(JSONObject("""{"fee":1}""")))
         assertTrue(neteaseVipTrack(JSONObject("""{"privilege":{"fee":1}}""")))

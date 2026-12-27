@@ -169,7 +169,7 @@ internal class QishuiApiClient(
         val id = QishuiParsing.text(user, "id").ifBlank { session.userId }
         if (id.isBlank()) throw IOException("汽水音乐账号状态已失效，请重新登录")
         return MusicAccountSummary(MusicSource.Qishui, id, QishuiParsing.text(user, "nickname").ifBlank { "汽水音乐用户" },
-            subtitle = if (user.optBoolean("is_vip")) "汽水音乐 VIP" else "汽水音乐")
+            subtitle = "汽水音乐", membership = com.lladlam.melox.core.account.qishuiMembershipLabel(user))
     }
 
     suspend fun userPlaylists(page: Int, pageSize: Int): MusicPage<MusicPlaylistSummary> {

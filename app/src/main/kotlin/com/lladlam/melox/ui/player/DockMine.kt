@@ -56,7 +56,7 @@ internal fun DockMineContent(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val membership = source?.let {
-                    val fallback = if (account != null) "网易云 VIP".takeIf { account.vipType > 0 } else profile?.membership
+                    val fallback = account?.membershipLabel ?: profile?.membership
                     com.lladlam.melox.ui.account.serviceMembership(it, fallback = fallback)
                 }
                 membership?.let { com.lladlam.melox.ui.account.MembershipBadge(it) }

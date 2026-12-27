@@ -51,8 +51,8 @@ private suspend fun fetchBadge(app: Context, source: MusicSource): Pair<AccountM
             val api = NeteaseSearchClient(http)
             val state = attempt { api.vipStatus(cookie, owner) } ?: attempt {
                 val profile = api.accountProfile(cookie)
-                if (profile.vipType > 0 && (owner?.toLongOrNull() ?: profile.userId) == profile.userId)
-                    AccountMembership(true) else null
+                if ((owner?.toLongOrNull() ?: profile.userId) != profile.userId) null
+                else profile.membershipLabel?.let { AccountMembership(true, superVip = it.endsWith("SVIP")) }
             }
             state to "网易云 VIP"
         }
@@ -60,9 +60,16 @@ private suspend fun fetchBadge(app: Context, source: MusicSource): Pair<AccountM
             val session = QQMusicSessionStore.read(app)
             val api = QQMusicApiClient({ session }, http)
             val state = attempt { api.vipStatus(session) } ?: attempt {
-                if (api.accountProfile(session).vip) AccountMembership(true) else null
+                val profile = api.accountProfile(session)
+                if (profile.vip) AccountMembership(true, superVip = profile.superVip) else null
             }
             state to "QQ 音乐 VIP"
+        }
+        MusicSource.KugouLite -> {
+            val provider = MeloXMusicProviders.create(app).require(source) as com.lladlam.melox.core.provider.kugou.KugouLiteProvider
+            val vip = provider.vipStatus()
+            val expiry = vip.expiresAtEpochSeconds.takeIf { it in 1..9_999_999_999L }?.times(1000L)
+            AccountMembership(vip.isVip || vip.superVip, expiry, vip.superVip) to if (vip.superVip) "SVIP" else "VIP"
         }
         MusicSource.Bilibili -> {
             val session = com.lladlam.melox.core.provider.bilibili.BilibiliSessionStore.read(app)
@@ -73,8 +80,10 @@ private suspend fun fetchBadge(app: Context, source: MusicSource): Pair<AccountM
         }
         else -> {
             val provider = MeloXMusicProviders.create(app).require(source) as? UserLibraryCapability
-            val label = provider?.accountSummary()?.membership
-            AccountMembership(label != null) to label
+            val account = provider?.accountSummary() ?: return null to null
+            val active = ProviderAccountManager(app).state(source).accountId
+            if (!active.isNullOrBlank() && active != account.id) return null to null
+            AccountMembership(account.membership != null) to account.membership
         }
     }
 }
@@ -107,7 +116,7 @@ private suspend fun BadgeSlot.refresh(app: Context, source: MusicSource, epoch: 
 internal fun serviceMembership(source: MusicSource, revision: Int = 0, fallback: String? = null): String? {
     when (source) {
         MusicSource.Netease, MusicSource.QQMusic, MusicSource.KugouLite,
-        MusicSource.Kugou, MusicSource.Bilibili, MusicSource.Spotify -> Unit
+        MusicSource.Kugou, MusicSource.Bilibili, MusicSource.Spotify, MusicSource.Qishui -> Unit
         else -> return null
     }
     val app = LocalContext.current.applicationContext
@@ -115,7 +124,7 @@ internal fun serviceMembership(source: MusicSource, revision: Int = 0, fallback:
     val epochs by ProviderAccountChanges.epochs.collectAsState()
     val epoch = epochs[source] ?: 0L
     val slot = slots.getValue(source)
-    val latest by slot.state.collectAsState()
+    val latest by key(source) { slot.state.collectAsState() }
     var wallTime by remember(source, epoch) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(source, revision, epoch, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -123,8 +132,13 @@ internal fun serviceMembership(source: MusicSource, revision: Int = 0, fallback:
                 wallTime = System.currentTimeMillis()
                 withContext(Dispatchers.IO) { attempt { slot.refresh(app, source, epoch) } }
                 wallTime = System.currentTimeMillis()
-                if (source != MusicSource.QQMusic && source != MusicSource.Netease && source != MusicSource.Bilibili) break
-                val entry = slot.state.value?.takeIf { it.epoch == epoch } ?: break
+                val entry = slot.state.value?.takeIf { it.epoch == epoch }
+                if (entry == null) {
+                    // A credential refresh can invalidate a response without changing the account.
+                    if (withContext(Dispatchers.IO) { attempt { ProviderAccountManager(app).state(source).loggedIn } } != true) break
+                    delay(5_000L)
+                    continue
+                }
                 val due = entry.retryAt - SystemClock.elapsedRealtime()
                 val expiry = listOfNotNull(entry.status?.expiresAt, entry.status?.superUntil)
                     .filter { it > wallTime }.minOrNull()?.minus(wallTime)
@@ -133,7 +147,9 @@ internal fun serviceMembership(source: MusicSource, revision: Int = 0, fallback:
         }
     }
     val entry = latest?.takeIf { it.epoch == epoch }
-    val status = entry?.status ?: return fallback
+    val status = entry?.status ?: return fallback?.takeIf {
+        remember(source, epoch) { ProviderAccountManager(app).state(source).loggedIn }
+    }
     if (!status.visibleAt(wallTime)) return null
     if (status.superVip && (status.superUntil == null || status.superUntil > wallTime)) {
         return when (source) {
