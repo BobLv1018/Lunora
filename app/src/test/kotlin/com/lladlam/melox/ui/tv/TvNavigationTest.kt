@@ -32,6 +32,8 @@ class TvNavigationTest {
         val history = TvRequest(provider(MusicSource.Netease).sourceId, null, null,
             TvSection.History, "", null, LibraryKind.Songs)
         assertNotEquals(history, history.copy(cloudHistory = true))
+        val scope = com.lladlam.melox.playback.HistoryScope(history.source, "account-a", "云音乐")
+        assertNotEquals(history.copy(historyScope = scope), history.copy(historyScope = scope.copy(bucket = "account-b")))
         val search = history.copy(section = TvSection.Search, query = "abc")
         assertNotEquals(search, search.copy(kind = LibraryKind.Artists))
     }

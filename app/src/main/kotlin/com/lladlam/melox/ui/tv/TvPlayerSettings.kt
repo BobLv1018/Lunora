@@ -290,6 +290,10 @@ private fun LyricOptions(entry: Modifier, state: MeloXPlaybackUiState) {
             BilibiliLyricOffsetStore.write(app, key, offset + step * 100)
         }
     }
+    Switch("歌词回弹", "lyrics_cascade_bounce_enabled", true)
+    if (MeloXSettingsRuntime.lyricCascadeBounceEnabled)
+        NumberOption("回弹强度", "lyrics_cascade_bounce", .26f, 0..80, 2, "%", true)
+    NumberOption("换行时长", "lyrics_cascade_duration_ms", 740f, 200..1200, 20, " ms")
     Switch("逐字高亮", "lyrics_word_by_word", true)
     Switch("歌词翻译", "lyrics_translation", true)
     if (MeloXSettingsRuntime.showLyricTranslation)

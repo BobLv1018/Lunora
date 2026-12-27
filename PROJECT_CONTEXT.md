@@ -1,5 +1,10 @@
 # Lunora 项目地图
 
+## 电视扫码、历史与歌词（0.10.33）
+
+电视初始化及网易云账户入口共用 TvNeteaseLogin。每次扫码使用独立临时 CookieJar，复用现有账户校验。二维码、扫码键和用户凭据不得写入开发日志或仓库。TvRequest 以 HistoryScope 区分账号，本机及云端走 PlaybackHistory。TvLyricMotion 使用手机歌词的逐行时序与弹簧曲线，同屏行共享一条动画时钟。
+
+
 ## 局域网秒播
 
 设置首页的 SettingsRoute.Lan 负责本机名称、接收开关、地址、控制端口、配对码和常用设备。搜索与投放复用播放器的输出面板和进程级会话。小米妙播、DLNA 和 Lunora 互连使用各自的发现协议，按 IP 查找只用于 Lunora。
