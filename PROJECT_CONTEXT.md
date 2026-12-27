@@ -1,5 +1,10 @@
 # Lunora 项目地图
 
+## TTML 声部与渲染
+
+TtmlLyricsParser 解析带演唱者标记的段落与子段，提取嵌套和独立的 x-bg。独立和声只关联时间重叠的主句，优先选择相同演唱者、起点接近的句子。无重叠的段落单独保留。LyricClockIndex 决定需要同时显示的活跃行，voiceWindow 控制每个声部的独立亮度。手机与大屏、手表共用声部时间判断。
+
+
 ## 小米妙播组播与 QQ 音乐收藏
 
 MiPlaySession 按系统返回的设备 ID 管理输出和音量，MiPlayTransport 通过 MiLink 播放接口提交多个设备 ID。这条路径独立于 Lunora 的 PCM 分组。

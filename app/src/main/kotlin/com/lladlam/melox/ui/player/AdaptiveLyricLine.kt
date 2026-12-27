@@ -47,6 +47,16 @@ internal fun rememberLineInkClock(state: MeloXPlaybackUiState, lyrics: Alternati
     return remember(clock) { { clock.longValue } }
 }
 
+@Composable
+internal fun rememberVoiceActive(part: LyricLine, clock: () -> Long): Boolean {
+    val position by rememberUpdatedState(clock)
+    val active by remember(part) {
+        val window = part.voiceWindow()
+        derivedStateOf { position() in window }
+    }
+    return active
+}
+
 private fun LyricLine.side() = when (agent?.alignment) {
     LyricAgentAlignment.Flipped -> TextAlign.End
     LyricAgentAlignment.Center -> TextAlign.Center
@@ -59,6 +69,7 @@ internal fun SyncedLyricRow(
     clock: () -> Long, sizeMultiplier: Float,
     television: Boolean = false,
     viewportAlpha: (() -> Float)? = null,
+    watchInk: androidx.compose.ui.graphics.Color? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val emphasis = animateFloatAsState(if (bright) 1f else if (television) .56f else .43f,
@@ -76,29 +87,36 @@ internal fun SyncedLyricRow(
             backing && part.agent == null -> line.side()
             else -> part.side()
         }
-        val color = if (backing) colors.onSurfaceVariant else colors.onSurface
+        val color = watchInk ?: if (backing) colors.onSurfaceVariant else colors.onSurface
         val textStyle = TextStyle(fontSize = (27f * size * scale).sp,
             lineHeight = ((if (television) 32.5f else 35f) * size * scale).sp,
             fontWeight = if (backing) FontWeight.Medium else if (television) FontWeight.ExtraBold else FontWeight.Bold,
             textAlign = align)
-        val highlight = bright && timed && MeloXSettingsRuntime.lyricWordByWordEnabled
-        ShapedLyricText(part, textStyle, color, Modifier.fillMaxWidth(), highlight, clock,
-            inactive = if (television) .56f else .42f)
-        if (show && !part.translation.isNullOrBlank()) {
-            val translation = remember(part) { part.timedTranslation(forBacking = backing) }
-            val factor = size * scale * (MeloXSettingsRuntime.lyricTranslationFontScale / .65f)
-            val annotation = TextStyle(fontSize = ((if (television) 14.5f else 17f) * factor).sp,
-                lineHeight = ((if (television) 21f else 24f) * factor).sp,
-                textAlign = align, fontWeight = FontWeight.SemiBold)
-            val ink = colors.onSurface.copy(alpha = MeloXSettingsRuntime.lyricTranslationOpacity.coerceIn(.3f, 1f))
-            if (translation == null) Text(part.translation.orEmpty(), Modifier.fillMaxWidth(), color = ink, style = annotation)
-            else ShapedLyricText(translation, annotation, ink, Modifier.fillMaxWidth(), highlight, clock,
-                inactive = if (television) .74f else .42f)
-        }
-        if (roman && !part.romanization.isNullOrBlank()) {
-            val factor = size * scale * (MeloXSettingsRuntime.lyricRomanizationFontScale / .65f)
-            Text(part.romanization.orEmpty(), Modifier.fillMaxWidth(), textAlign = align,
-                fontSize = (16f * factor).sp, lineHeight = (22f * factor).sp, color = colors.onSurfaceVariant)
+        val separate = bright && timed && line.accompaniment.isNotEmpty()
+        val live = !separate || rememberVoiceActive(part, clock)
+        val highlight = bright && timed && live && MeloXSettingsRuntime.lyricWordByWordEnabled
+        val voiceOpacity = animateFloatAsState(if (live) 1f else .48f,
+            tween(if (MeloXSettingsRuntime.reduceMotion || MeloXSettingsRuntime.lyricReduceMotion) 0 else 120),
+            label = "voiceOpacity")
+        Column(Modifier.fillMaxWidth().graphicsLayer { alpha = voiceOpacity.value }) {
+            ShapedLyricText(part, textStyle, color, Modifier.fillMaxWidth(), highlight, clock,
+                inactive = if (television) .56f else .42f)
+            if (show && !part.translation.isNullOrBlank()) {
+                val translation = remember(part) { part.timedTranslation(forBacking = backing) }
+                val factor = size * scale * (MeloXSettingsRuntime.lyricTranslationFontScale / .65f)
+                val annotation = TextStyle(fontSize = ((if (television) 14.5f else 17f) * factor).sp,
+                    lineHeight = ((if (television) 21f else 24f) * factor).sp,
+                    textAlign = align, fontWeight = FontWeight.SemiBold)
+                val ink = (watchInk ?: colors.onSurface).copy(alpha = MeloXSettingsRuntime.lyricTranslationOpacity.coerceIn(.3f, 1f))
+                if (translation == null) Text(part.translation.orEmpty(), Modifier.fillMaxWidth(), color = ink, style = annotation)
+                else ShapedLyricText(translation, annotation, ink, Modifier.fillMaxWidth(), highlight, clock,
+                    inactive = if (television) .74f else .42f)
+            }
+            if (roman && !part.romanization.isNullOrBlank()) {
+                val factor = size * scale * (MeloXSettingsRuntime.lyricRomanizationFontScale / .65f)
+                Text(part.romanization.orEmpty(), Modifier.fillMaxWidth(), textAlign = align,
+                    fontSize = (16f * factor).sp, lineHeight = (22f * factor).sp, color = watchInk ?: colors.onSurfaceVariant)
+            }
         }
     }
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = emphasis.value * (viewportAlpha?.invoke() ?: 1f) }) {

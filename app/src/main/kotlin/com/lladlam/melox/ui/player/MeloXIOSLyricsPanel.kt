@@ -1683,7 +1683,7 @@ private fun MeloXAppleMusicLyricsPanel(
                         }
 
                         MeloXUpstreamLyricLine(
-                            line = if (!tabletStage) line else remember(line) {
+                            line = if (!tabletStage || document.source == com.lladlam.melox.core.lyrics.LyricSource.AmlL) line else remember(line) {
                                 // Display-only: keep voice IDs, backing tracks and timing for edits.
                                 line.copy(agent = line.agent?.copy(alignment = LyricAgentAlignment.Normal),
                                     accompaniment = line.accompaniment.map { voice ->
@@ -1893,6 +1893,13 @@ private fun MeloXUpstreamLyricLine(
         accompanimentBefore.forEach { vocal ->
             MeloXTimedAccompaniment(vocal, playbackTimeProvider, fontScale, reduceMotion, renderingQuality, quantizedBlur)
         }
+        val independent = line.accompaniment.isNotEmpty() && timingEffectsStrength > .001f
+        val leadLive = !independent || rememberVoiceActive(line, playbackTimeProvider)
+        val leadModifier = if (line.accompaniment.isNotEmpty()) {
+            val opacity = animateFloatAsState(if (leadLive) 1f else .48f,
+                tween(if (reduceMotion) 0 else 120), label = "leadVoice")
+            Modifier.fillMaxWidth().graphicsLayer { alpha = opacity.value }
+        } else Modifier.fillMaxWidth()
         if (reserveRomanization) {
             MeloXRubyLyricText(
                 line = line,
@@ -1908,7 +1915,7 @@ private fun MeloXUpstreamLyricLine(
                 renderingQuality = renderingQuality,
                 softBlurDp = quantizedBlur,
                 showRuby = showRomanization,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = leadModifier,
             )
         } else {
             MeloXGlyphLyricText(
@@ -1924,7 +1931,7 @@ private fun MeloXUpstreamLyricLine(
                 unplayedAlpha = timedUnplayedAlpha,
                 renderingQuality = renderingQuality,
                 softBlurDp = quantizedBlur,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = leadModifier,
             )
         }
 
@@ -1999,12 +2006,9 @@ private fun MeloXTimedAccompaniment(
     softBlurDp: Float,
 ) {
     val vocalLine = remember(vocal) { vocal.asDisplayLine() }
-    val end = vocal.durationMs?.let { vocal.timeMs + it }
-        ?: vocal.syllables.maxOfOrNull { it.endTimeMs } ?: vocal.timeMs
-    val clock by rememberUpdatedState(playbackTimeProvider)
-    val active by remember(vocal) { derivedStateOf { clock() in (vocal.timeMs - 250L)..(end + 250L) } }
+    val active = rememberVoiceActive(vocalLine, playbackTimeProvider)
     val timed = MeloXSettingsRuntime.lyricWordByWordEnabled && vocalLine.syllables.isNotEmpty()
-    val opacity = animateFloatAsState(if (active) .84f else .48f, tween(if (reduceMotion) 0 else 200), label = "backingVoice")
+    val opacity = animateFloatAsState(if (active) 1f else .44f, tween(if (reduceMotion) 0 else 120), label = "backingVoice")
     // Keep the backing row measured while the lead is scrolling or the user seeks.
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = opacity.value }) {
         MeloXGlyphLyricText(

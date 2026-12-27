@@ -33,6 +33,7 @@ import com.lladlam.melox.ui.glass.MeloXSymbolIcon
 import com.lladlam.melox.core.provider.local.*
 import com.lladlam.melox.playback.ProviderPlaybackCommands
 import com.lladlam.melox.ui.player.*
+import com.lladlam.melox.core.lyrics.seekPositionMs
 import kotlinx.coroutines.*
 import com.lladlam.melox.core.music.model.*
 import com.lladlam.melox.core.music.provider.*
@@ -203,6 +204,7 @@ internal fun WatchScreen(player: MeloXPlaybackUiState, request: Int, initial: Wa
             val focus = remember { FocusRequester() }
             val density = LocalDensity.current
             LaunchedEffect(Unit) { focus.requestFocus() }
+            val lyricClock = if (lyrics != null) rememberLineInkClock(player, lyrics, player.hasMedia) else null
             LaunchedEffect(lyrics?.index, player.mediaId) {
                 if (lyrics != null && lyrics.index >= 0 && !lyrics.isUnsynchronized && !state.isScrollInProgress)
                     state.animateScrollToItem(lyrics.index + 1, with(density) { -(side * .16f).roundToPx() })
@@ -272,11 +274,18 @@ internal fun WatchScreen(player: MeloXPlaybackUiState, request: Int, initial: Wa
                             color = watchAccent, fontSize = 13.sp) }
                         itemsIndexed(lyrics.lines) { i, line ->
                             val active = i == lyrics.index || i in lyrics.activeRows
-                            Column(Modifier.fillMaxWidth().clickable(enabled = !lyrics.isUnsynchronized) { player.seekTo(line.timeMs) }
+                            Column(Modifier.fillMaxWidth().clickable(enabled = !lyrics.isUnsynchronized) { player.seekTo(line.seekPositionMs(lyrics.advanceMs)) }
                                 .padding(vertical = 6.dp)) {
-                                Text(line.text, color = if (active) watchAccent else Color.White.copy(alpha = if (lyrics.isUnsynchronized) .92f else .58f),
-                                    fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
-                                line.translation?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White.copy(alpha = .7f), fontSize = 12.sp) }
+                                if (!lyrics.isUnsynchronized && lyricClock != null) {
+                                    SyncedLyricRow(line, active, lyrics.timed, lyricClock, sizeMultiplier = .60f,
+                                        watchInk = if (active) watchAccent else Color.White)
+                                } else {
+                                    Text(line.text, color = Color.White.copy(alpha = .92f),
+                                        fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+                                    line.translation?.takeIf { it.isNotBlank() }?.let {
+                                        Text(it, color = Color.White.copy(alpha = .7f), fontSize = 12.sp)
+                                    }
+                                }
                             }
                         }
                     }

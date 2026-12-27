@@ -52,6 +52,14 @@ internal fun LyricsDocument.withBackingDisplayTiming(): LyricsDocument {
     })
 }
 
+/** The row can stay focused after one singer finishes. Only that singer's ink fades. */
+internal fun LyricLine.voiceWindow(): LongRange {
+    val start = vocalStart()
+    val end = syllables.filter { it.text.isNotBlank() }.maxOfOrNull { it.endTimeMs }
+        ?: durationMs?.let { timeMs + it } ?: Long.MAX_VALUE
+    return start until end
+}
+
 internal fun LyricAccompaniment.asDisplayLine() = LyricLine(
     timeMs = timeMs, durationMs = durationMs, text = text.withoutOuterBrackets(),
     syllables = syllables.withoutOuterBrackets(), agent = agent, timingKind = timingKind,
