@@ -68,6 +68,7 @@ fun MeloXPinnedListPage(
     horizontalPadding: Dp = 20.dp,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
     edgeFeedback: Boolean = true,
+    showBackButton: Boolean = true,
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
@@ -156,7 +157,8 @@ fun MeloXPinnedListPage(
                 Modifier.fillMaxWidth().padding(top = statusBarHeight).height(62.dp).padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MeloXGlassIconButton(MeloXSymbol.ChevronLeft, onNavigateBack, contentDescription = "返回")
+                if (showBackButton) MeloXGlassIconButton(MeloXSymbol.ChevronLeft, onNavigateBack, contentDescription = "返回")
+                else Spacer(Modifier.size(44.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         title,

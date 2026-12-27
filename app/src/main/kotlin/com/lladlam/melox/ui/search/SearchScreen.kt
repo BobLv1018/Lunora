@@ -1002,7 +1002,7 @@ fun SearchScreen(
     }
 }
 
-internal data class LxCatalog(val source: MusicSource, val code: String, val direct: Boolean)
+internal data class LxCatalog(val source: MusicSource, val code: String, val direct: Boolean, val recommends: Boolean = false)
 
 internal fun lxRuntime(context: android.content.Context, id: String): LxUserRuntime {
     check(com.lladlam.melox.core.music.provider.ThirdPartyMusicSourceConsentStore.enabled(context))
@@ -1043,8 +1043,11 @@ internal fun ExclusiveCatalogSettings(id: String) {
         Text(when {
             catalogs == null -> "正在检查音源…"
             current == null -> "没有可用曲库，请检查音源或切换服务"
-            current.direct -> "仅用此脚本搜索和播放"
-            else -> "此脚本仅解析播放地址，请选择一个搜索曲库"
+            else -> listOf(
+                if (current.recommends) "脚本推荐" else "曲库推荐",
+                if (current.direct) "脚本搜索" else "曲库搜索",
+                "脚本播放"
+            ).joinToString(" · ")
         }, fontSize = 13.sp)
         catalogs.orEmpty().forEach { option ->
             TextButton(onClick = {
@@ -1108,28 +1111,7 @@ private fun ExclusiveSearch(
 }
 
 internal fun parseLxResults(raw: String, source: MusicSource): List<MusicTrack> {
-    val root = org.json.JSONTokener(raw).nextValue()
-    val rows = when (root) {
-        is org.json.JSONArray -> root
-        is org.json.JSONObject -> root.optJSONArray("list") ?: root.optJSONArray("songs") ?: root.optJSONArray("data")
-        else -> null
-    } ?: error("Invalid search response")
-    return (0 until minOf(50, rows.length())).mapNotNull { i ->
-        val row = rows.optJSONObject(i) ?: return@mapNotNull null
-        fun field(vararg keys: String) = keys.firstNotNullOfOrNull {
-            row.optString(it).takeIf { value -> value.isNotBlank() && value != "null" }
-        }
-        val value = (if (source == MusicSource.KugouLite) field("hash") else null)
-            ?: field("songmid", "mid", "id", "songId") ?: return@mapNotNull null
-        if (source == MusicSource.Netease && value.toLongOrNull() == null) return@mapNotNull null
-        MusicTrack(
-            id = com.lladlam.melox.core.music.model.MusicResourceId(source, value),
-            title = field("name", "title") ?: return@mapNotNull null,
-            artists = listOf(com.lladlam.melox.core.music.model.MusicArtistRef(name = field("singer", "artist").orEmpty())),
-            artworkUrl = field("pic", "artworkUrl")?.takeIf { it.startsWith("https://") },
-            durationMs = field("durationMs")?.toLongOrNull(),
-        )
-    }
+    return com.lladlam.melox.core.provider.lxuser.lxCatalogTracks(raw, source)
 }
 
 @Composable

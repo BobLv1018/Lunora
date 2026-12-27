@@ -650,6 +650,7 @@ fun MeloXApp(
     // The dock, the shared controls and the receding page must see the same
     // frame, including when a close is interrupted by another open.
     val usesFixedDock = (tabletRail || docked) && !listDetailMode
+    val measuredDockLimit = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     val dockProgress = remember(playerRootFractionState, playerOrigin, playbackState, playerTransition, usesFixedDock) {
         derivedStateOf {
             dockPlayerProgress(
@@ -657,7 +658,7 @@ fun MeloXApp(
                 playerTransitionState.currentState, playerTransitionState.targetState,
                 playerRootFractionState.value, playerTransition.isRunning,
                 closingEnvelope = if (usesFixedDock && !playerTransitionState.targetState)
-                    MeloXShellGeom.tailAlpha else 1f,
+                    minOf(MeloXShellGeom.tailAlpha, measuredDockLimit.floatValue) else 1f,
             )
         }
     }
@@ -1347,7 +1348,8 @@ fun MeloXApp(
           LocalHeartTab provides heartTab,
           LocalServiceTabs provides visibleRootTabs,
           LocalNavigationHasSearch provides navigationHasSearch(docked, listDetailMode || tabletRail, visibleRootTabs,
-              MeloXSettingsRuntime.activeDockTabs, MeloXSettingsRuntime.activeDockCount),
+              MeloXSettingsRuntime.activeDockTabs, MeloXSettingsRuntime.activeDockCount,
+              MeloXSettingsRuntime.dockMineVisible, MeloXSettingsRuntime.dockMoreVisible),
           com.lladlam.melox.ui.discovery.LocalHomeChannelRequest provides homeChannelRequest,
           LocalServiceSelector provides selectService,
           LocalMeloXBackdrop provides pageBackdrop,
@@ -2173,11 +2175,18 @@ fun MeloXApp(
                 if (!playbackState.hasMedia) return@AnimatedVisibility
                 val fullPlayerAnimatedVisibilityScope = this
                 DisposableEffect(fillsPlayerWindow) {
-                    onDispose { fillsPlayerWindow.value = false }
+                    onDispose {
+                        fillsPlayerWindow.value = false
+                        measuredDockLimit.floatValue = 1f
+                    }
                 }
-                val coverageModifier = remember(windowSizePx) {
+                val coverageModifier = remember(windowSizePx, dockPlayer) {
                     Modifier.onGloballyPositioned { shell ->
                         val bounds = shell.boundsInWindow()
+                        measuredDockLimit.floatValue = if (dockPlayer && !playerTransitionState.targetState) {
+                            dockFrameLimit(shell.size.height.toFloat(), miniPlayerHitRect.value?.height ?: 0f,
+                                windowSizePx.height.toFloat())
+                        } else 1f
                         fillsPlayerWindow.value = windowSizePx.width > 0 && windowSizePx.height > 0 &&
                             bounds.left <= 1f && bounds.top <= 1f &&
                             bounds.right >= windowSizePx.width - 1f && bounds.bottom >= windowSizePx.height - 1f
@@ -2226,13 +2235,17 @@ fun MeloXApp(
                             MeloXSettingsDetailActivity.launch(hostContext, "Playback", selectedSource)
                         },
                         onEditMetadata = { fileKey -> editingMetadataFileKey = fileKey },
-                        onSeekCollapse = { fraction ->
+                        onSeekCollapse = seek@{ fraction ->
+                            // A late frame from the drag must not cancel an explicit Back.
+                            if (playerClosingIntent || !playbackState.hasMedia) return@seek
                             if ((songOriginClosing && playerOrigin.isSongOriginActive) || playerOrigin.canCollapseToOrigin(playbackState.mediaId)) {
                                 songOriginClosing = true
                                 songOriginSettledOpen = false
                                 playerClosingIntent = false
                                 playerTransitionTargetOpen = false
-                                playerTransitionJob?.cancelAndJoin()
+                                val interrupted = playerTransitionJob
+                                interrupted?.cancelAndJoin()
+                                if (playerTransitionJob !== interrupted || playerClosingIntent) return@seek
                                 playerTransitionJob = null
                                 playerSettleThumpJob?.cancel()
                                 playerSettleThumpJob = null
@@ -2243,7 +2256,9 @@ fun MeloXApp(
                                 songOriginSettledOpen = false
                                 playerClosingIntent = false
                                 playerTransitionTargetOpen = false
-                                playerTransitionJob?.cancelAndJoin()
+                                val interrupted = playerTransitionJob
+                                interrupted?.cancelAndJoin()
+                                if (playerTransitionJob !== interrupted || playerClosingIntent) return@seek
                                 playerTransitionJob = null
                                 playerSettleThumpJob?.cancel()
                                 playerSettleThumpJob = null
@@ -2253,7 +2268,8 @@ fun MeloXApp(
                                 )
                             }
                         },
-                        onSettleCollapse = { collapse ->
+                        onSettleCollapse = settle@{ collapse ->
+                            if (playerClosingIntent || !playbackState.hasMedia) return@settle
                             playerClosingIntent = collapse
                             playerTransitionTargetOpen = !collapse
                             // The outgoing host may be disposed before its last seek has settled.

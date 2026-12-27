@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.sp
 import com.lladlam.melox.ui.AppTab
 import com.lladlam.melox.ui.meloXHaptic
 import com.lladlam.melox.core.account.NeteaseAccountProfile
-import com.lladlam.melox.ui.MeloXInterruptiblePage
+import com.lladlam.melox.ui.settings.dockButtonSlots
+import com.lladlam.melox.core.music.model.MusicSource
+import com.lladlam.melox.core.provider.qqmusic.QQMusicSessionStore
 import com.lladlam.melox.ui.account.QQAccountHomeScreen
 import androidx.compose.material3.MaterialTheme
 import com.lladlam.melox.ui.glass.MeloXSymbol
@@ -182,18 +184,22 @@ internal fun DockedChrome(
 ) {
     // The shared exit must keep its original bounds until the reverse trip completes.
     val tabHaptic = meloXHaptic()
-    var panel by remember(selected) { mutableStateOf(DockPanel.Closed) }
+    var panel by remember(selected, MeloXSettingsRuntime.dockMoreVisible) { mutableStateOf(DockPanel.Closed) }
     if (!hasMedia && panel != DockPanel.Mine && panel != DockPanel.Closed) {
         SideEffect { panel = DockPanel.Closed }
     }
-    var neteaseAccount by remember { mutableStateOf<Long?>(null) }
-    var qqAccount by remember { mutableStateOf<String?>(null) }
-    var viewingAccount by remember { mutableStateOf(false) }
+    val accountSource = com.lladlam.melox.ui.discovery.LocalWelcomeAvatar.current?.source
+    val app = LocalContext.current.applicationContext
+    val showMine = MeloXSettingsRuntime.dockMineVisible
+    val showMore = MeloXSettingsRuntime.dockMoreVisible
+    var viewingAccount by remember(selected, accountSource, showMine) { mutableStateOf(false) }
     val order = MeloXSettingsRuntime.activeDockTabs
     val count = MeloXSettingsRuntime.activeDockCount
     val cloud = MeloXSettingsRuntime.bottomTabStyle == BottomTabStyle.Cloud
     val heart = LocalHeartTab.current
-    val pinned = remember(order, tabs, count) { availableDockTabs(order, tabs.map { it.name }.toSet(), count) }
+    val pinned = remember(order, tabs, count, showMine, showMore) {
+        dockButtonSlots(availableDockTabs(order, tabs.map { it.name }.toSet(), count), showMine, showMore)
+    }
     val hidden = MeloXSettingsRuntime.dockMoreHidden
     val more = if (MeloXSettingsRuntime.dockMoreVisible) remember(tabs, pinned, hidden) {
         dockDestinations(tabs, pinned, hidden)
@@ -209,10 +215,12 @@ internal fun DockedChrome(
         // A different root tab already gets one pulse in selectRootTab.
         if (panel == DockPanel.Mine && selected == tab) tabHaptic(HapticFeedbackType.LongPress)
         reset()
+        viewingAccount = false
         onSelect(tab)
     }
     val dismiss = { if (panel == current) panel = current.dismiss() }
-    BackHandler(enabled = opened && !fullPlayer && !viewingAccount, onBack = dismiss)
+    BackHandler(enabled = viewingAccount && !fullPlayer && !opened) { viewingAccount = false }
+    BackHandler(enabled = opened && !fullPlayer, onBack = dismiss)
     if (!hasMedia || panel.isSheet) SideEffect { hitRect.value = null }
     DisposableEffect(hitRect) { onDispose { hitRect.value = null } }
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -220,6 +228,30 @@ internal fun DockedChrome(
         val motionOff = MeloXSettingsRuntime.reduceMotion
         val backdrop = Modifier.graphicsLayer {
             alpha = 1f - dockReveal(playerProgress.value, .02f, .34f)
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = viewingAccount, modifier = Modifier.matchParentSize(),
+            enter = if (motionOff) EnterTransition.None else fadeIn(tween(145)),
+            exit = if (motionOff) ExitTransition.None else fadeOut(tween(115))
+        ) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                .pointerInput(Unit) { detectTapGestures { } }) {
+                CompositionLocalProvider(com.lladlam.melox.ui.glass.LocalMeloXBackdrop provides null) {
+                    val qq = if (accountSource == MusicSource.QQMusic) remember(app) {
+                        QQMusicSessionStore.read(app).takeIf { it.isLoggedIn }?.uin
+                    } else null
+                    when {
+                        qq != null -> QQAccountHomeScreen(qq, embedded = true) { viewingAccount = false }
+                        netease != null && (accountSource == MusicSource.Netease || accountSource == null) ->
+                            com.lladlam.melox.ui.account.AccountHomeScreen(netease.userId, { viewingAccount = false }, embedded = true)
+                        else -> Column(Modifier.fillMaxSize().statusBarsPadding().padding(20.dp)) {
+                            Text("个人中心", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = ink)
+                            Spacer(Modifier.height(20.dp))
+                            DockMineContent(ink, netease)
+                        }
+                    }
+                }
+            }
         }
         if (opened) Box(Modifier.matchParentSize()
             .background(Color.Black.copy(alpha = if (card) .08f else .28f))
@@ -273,37 +305,60 @@ internal fun DockedChrome(
                         .graphicsLayer {
                             if (!motionOff) translationY = 12.dp.toPx() * playerProgress.value
                         }
-                    val active = pinned.indexOf(if (panel == DockPanel.Mine || selected.name !in pinned) "Mine" else selected.name)
-                    val pick: (Int) -> Unit = { index ->
-                        val name = pinned[index]
-                        if (name == "Mine") {
-                            tabHaptic(HapticFeedbackType.LongPress)
-                            panel = if (panel == DockPanel.Mine) DockPanel.Closed else DockPanel.Mine
-                        } else select(AppTab.valueOf(name))
+                    val active = pinned.indexOf(when {
+                        panel == DockPanel.Mine -> "More"
+                        viewingAccount -> "Mine"
+                        selected.name in pinned -> selected.name
+                        else -> "More"
+                    })
+                    val pick: (Int) -> Unit = pick@{ index ->
+                        when (val name = pinned.getOrNull(index) ?: return@pick) {
+                            "More" -> {
+                                tabHaptic(HapticFeedbackType.LongPress)
+                                panel = if (panel == DockPanel.Mine) DockPanel.Closed else DockPanel.Mine
+                            }
+                            "Mine" -> {
+                                tabHaptic(HapticFeedbackType.LongPress)
+                                reset()
+                                viewingAccount = true
+                            }
+                            else -> select(AppTab.valueOf(name))
+                        }
                     }
-                    fun tabAt(i: Int) = if (pinned[i] == "Mine") null else AppTab.valueOf(pinned[i])
-                    fun symbolAt(i: Int) = if (heart && tabAt(i) == AppTab.Swipe) MeloXSymbol.HeartPulse
-                        else tabAt(i)?.dockSymbol() ?: MeloXSymbol.Person
+                    fun tabAt(i: Int) = pinned[i].takeUnless { it == "Mine" || it == "More" }?.let(AppTab::valueOf)
+                    fun symbolAt(i: Int) = when {
+                        pinned[i] == "More" -> MeloXSymbol.Ellipsis
+                        heart && tabAt(i) == AppTab.Swipe -> MeloXSymbol.HeartPulse
+                        else -> tabAt(i)?.dockSymbol() ?: MeloXSymbol.Person
+                    }
+                    @Composable fun label(i: Int) = tabAt(i)?.tabLabel() ?: if (pinned[i] == "Mine") "我的" else "更多"
                     @Composable fun origin(i: Int, base: Modifier) =
                         if (heart && tabAt(i) == AppTab.Swipe) base.meloXMorphOrigin("service_bottom_Swipe", 18.dp)
                         else base
                     if (liquidEnabled() && active >= 0) {
                         key(pinned) {
-                            val accent = if (!cloud) ink else if (ink == Color.White) Color(0xffff828c) else Color(0xffb6082a)
-                            val style = navigationGlass(ink, accent)
+                            val accent = if (!cloud) MaterialTheme.colorScheme.primary else if (ink == Color.White) Color(0xffff828c) else Color(0xffb6082a)
+                            val glass = navigationGlass(ink, accent)
+                            val style = remember(glass, cloud) {
+                                com.qyin.liquidglass.GlassStyle(glass).apply {
+                                    // Preserve the user's optics and motion settings. The QQ
+                                    // selection must still contrast with a bright glass surface.
+                                    if (!cloud) shine = maxOf(shine, .72f)
+                                }
+                            }
                             @Composable fun tabInk(i: Int) = if (style.staticTabTint()) dockInk(ink, cloud, i == active)
                                 else ink.copy(alpha = .84f)
                             com.qyin.liquidglass.compose.GlassTabsWithIcons(
                                 pinned.size, active, pick, bar,
                                 style = style, onReselect = pick,
                                 slotModifier = { origin(it, Modifier) },
-                                caption = { i -> DockCaption(tabAt(i)?.tabLabel() ?: "我的", i == active, tabInk(i)) },
+                                caption = { i -> DockCaption(label(i), i == active, tabInk(i)) },
                             ) { i -> DockGlyph(symbolAt(i), i == active, tabInk(i)) }
                         }
                     } else Row(bar) {
                         pinned.forEachIndexed { i, name ->
                             key(name) {
-                                DockTab(tabAt(i)?.tabLabel() ?: "我的", symbolAt(i), i == active, ink,
+                                DockTab(label(i), symbolAt(i), i == active, ink,
                                     origin(i, Modifier.weight(1f)), cloud) { pick(i) }
                             }
                         }
@@ -334,7 +389,7 @@ internal fun DockedChrome(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = 18.dp)) {
                 Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (queue) "播放队列" else "我的", modifier = Modifier.weight(1f), color = tint,
+                    Text(if (queue) "播放队列" else "更多", modifier = Modifier.weight(1f), color = tint,
                         fontWeight = FontWeight.Bold, fontSize = 20.sp)
                     if (!queue && needsDockSettingsButton(pinned, more)) {
                         DockAction(MeloXSymbol.Settings, stringResource(AppTab.Settings.titleRes), tint) {
@@ -352,28 +407,19 @@ internal fun DockedChrome(
                         interactive = panel == showing, compact = true, fadeTop = 6.dp, fadeBottom = 8.dp)
                     }
                 } else {
-                    DockMineContent(ink, netease, selected, more,
-                        onOpenNetease = { qqAccount = null; neteaseAccount = it; viewingAccount = true },
-                        onOpenQQ = { neteaseAccount = null; qqAccount = it; viewingAccount = true },
-                        onSelect = select)
-                }
-                }
-            }
-        }
-        MeloXInterruptiblePage(
-            visible = viewingAccount, modifier = Modifier.matchParentSize(),
-            originKey = DOCK_ACCOUNT_ORIGIN, originCornerRadius = 16.dp,
-            onBack = { viewingAccount = false },
-            onExitFinished = { if (!viewingAccount) { qqAccount = null; neteaseAccount = null } },
-        ) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    com.lladlam.melox.ui.glass.LocalMeloXBackdrop provides null
-                ) {
-                    qqAccount?.let { uin -> QQAccountHomeScreen(uin) { viewingAccount = false } }
-                    neteaseAccount?.let { id ->
-                        com.lladlam.melox.ui.account.AccountHomeScreen(id) { viewingAccount = false }
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+                        if (more.isEmpty()) Text("暂无其他页面", color = ink.copy(alpha = .7f), modifier = Modifier.padding(12.dp))
+                        more.chunked(3).forEach { row ->
+                            Row(Modifier.fillMaxWidth()) {
+                                row.forEach { tab ->
+                                    DockTab(tab.tabLabel(), if (heart && tab == AppTab.Swipe) MeloXSymbol.HeartPulse else tab.dockSymbol(),
+                                        selected == tab && !viewingAccount, ink, Modifier.weight(1f).height(64.dp)) { select(tab) }
+                                }
+                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
                     }
+                }
                 }
             }
         }

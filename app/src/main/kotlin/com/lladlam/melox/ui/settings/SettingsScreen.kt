@@ -4082,7 +4082,10 @@ private fun DockTabSettings(context: android.content.Context, source: MusicSourc
             }
         }
     }
-    Text("已固定的标签不会在「我的」中重复显示。其余入口可在「页面与标签栏 → 我的」中设置。", fontSize = 13.sp,
+    val shown = dockButtonSlots(availableDockTabs(tabs, available, count),
+        MeloXSettingsRuntime.dockMineVisible, MeloXSettingsRuntime.dockMoreVisible)
+    val visibleLabels = shown.map { if (it == "More") "更多" else label(it) }
+    Text("实际显示  ${visibleLabels.joinToString(" · ")}\n在「页面与标签栏 → 我的」中分别开关「我的」和「更多」。最多显示六项，隐藏「更多」时保留设置入口。", fontSize = 13.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(10.dp))
     SettingsGlassGroup {
         (dockOptions - tabs.toSet()).forEachIndexed { i, name ->
@@ -4216,11 +4219,15 @@ private fun TabMineSettings(context: android.content.Context, source: MusicSourc
         val tabs = availableRootTabs(source, true)
         val pinned = availableDockTabs(MeloXSettingsRuntime.activeDockTabs, tabs.map { it.name }.toSet(),
             MeloXSettingsRuntime.activeDockCount)
-        val unpinned = com.lladlam.melox.ui.player.dockDestinations(tabs, pinned)
+        val slots = dockButtonSlots(pinned, MeloXSettingsRuntime.dockMineVisible, MeloXSettingsRuntime.dockMoreVisible)
+        val unpinned = com.lladlam.melox.ui.player.dockDestinations(tabs, slots)
         val hidden = MeloXSettingsRuntime.dockMoreHidden
         val showMore = MeloXSettingsRuntime.dockMoreVisible
         SettingsGlassGroup {
-            SettingsExternalToggleRow("在「我的」中显示更多", showMore, grouped = true) {
+            SettingsExternalToggleRow("底栏显示「我的」", MeloXSettingsRuntime.dockMineVisible, grouped = true) {
+                MeloXSettingsPreferences.setBoolean(context, DOCK_MINE_KEY, it)
+            }
+            SettingsExternalToggleRow("底栏显示「更多」", showMore, grouped = true) {
                 MeloXSettingsPreferences.setBoolean(context, DOCK_MORE_KEY, it)
             }
             if (showMore) {
@@ -4232,7 +4239,7 @@ private fun TabMineSettings(context: android.content.Context, source: MusicSourc
                 }
             }
         }
-        Text("「更多」只收纳未固定的页面。没有其他设置入口时，「我的」右上角会保留设置按钮。",
+        Text("「我的」直达个人中心。「更多」收纳未固定的页面。隐藏更多时，底栏会保留设置入口。",
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(10.dp))
     }
     ContentFeatureSettings(context)

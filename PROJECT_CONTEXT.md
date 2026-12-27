@@ -1,5 +1,9 @@
 # Lunora 项目地图
 
+固定导航由 TabOrder.dockButtonSlots 派生，不改写原排序。DockedChrome 在导航层承载嵌入式个人中心。配色控件参考 [Mochi 颜色选择](https://github.com/feice11/mochi-compose/blob/main/docs/zh_CN/components/color-picker.md) 的交互，以项目已有 Compose、Material Color Utilities 和 AndroidX 实现，未替换清音玻璃。
+
+洛雪脚本的目录操作经 LxCatalogAdapter 识别声明及规范化返回值。ServicePreparation 选择曲库，首页、搜索与刷歌复用同一歌曲映射。无推荐能力的脚本保留同平台曲库后备，不应将后备结果标记为脚本直出。
+
 PlaybackRouting 为共享 OkHttp 和隔离媒体客户端提供动态系统代理选择，RestrictedHttpClient 继续负责明文别名和重定向头过滤。跨服务回退由 CrossProviderPlaybackFallbackResolver 发出尝试事件，仅播放服务订阅并核对当前曲目。
 
 Android 默认播放器的手机和平板共用 LyricsIdleActivity 和 LyricsIdleTimeout。平板在封面与歌词的共同父节点观察手势。电视的 TvSeekPreview 只记录遥控器预览，实际跳转由 TvProgress 在匹配的按键释放时提交。

@@ -140,6 +140,19 @@ git status -sb
 
 通用调试包输出至 `app/build/outputs/apk/debug/app-universal-debug.apk`。默认同时生成 arm64-v8a、armeabi-v7a、x86_64 三种架构的独立包。可按需选择 `-PlunoraTarget=mobile` 或 `-PlunoraTarget=tv`，用 `-PlunoraUniversal=false` 关闭通用包。最低系统版本为 Android 7.0。单元测试使用本仓库 [plugin-sdk](plugin-sdk) 目录内的协议样例，无需克隆上游项目。在线服务实测需单独运行。
 
+### 真机性能验证
+
+在 `:app:assembleDebug` 后加 `-PlanyinOptimizedInstall=true`，沿用本机调试签名，生成关闭 debuggable 的安装包。此选项不启用 R8。对照测试时保持 ABI、版本和签名相同，覆盖安装前核对设备型号、包名和旧包证书。
+
+需要测试 ART 全量编译时，在已确认的目标设备安装完成后执行以下命令。将占位符替换成实际值，仅操作该应用。
+
+```sh
+adb -s <serial> shell cmd package compile -f -m speed <package>
+adb -s <serial> shell pm art dump <package>
+```
+
+在提供 ART 状态查询的设备上核对主 ABI 的 `status`。命令返回 Success 仍可能只得到 `verify`。重新安装后需要重新核验。帧耗时和启动速度需用相同操作单独测量。
+
 ## 签名与发布
 
 从 0.10.12 起，默认安装包名为 `com.kugou.android`，应用名称仍为 Lunora。旧包 `com.luna.music` 无法直接升级到这个包名，两个应用的数据独立。若设备已有其他签名的 `com.kugou.android`，请保留原应用，避免卸载导致数据丢失。后续原位升级需沿用相同包名和签名，并递增版本号。

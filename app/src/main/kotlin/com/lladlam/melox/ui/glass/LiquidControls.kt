@@ -104,6 +104,8 @@ internal fun navigationGlass(ink: Color, accent: Color): QyinStyle {
     return remember(base) {
         QyinStyle(base).apply {
             navigation = true
+            // The moving highlight is independent of icon magnification.
+            highlight = true
             tabAccent = true
         }
     }

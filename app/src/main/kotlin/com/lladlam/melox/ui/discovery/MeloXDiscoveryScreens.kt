@@ -1342,17 +1342,18 @@ private fun MeloXHomeLayout(
         if (script == null) return@LaunchedEffect
         checkingScript = true
         try {
-            directTracks = withContext(Dispatchers.IO) {
+            val updated = withContext(Dispatchers.IO) {
                 val runtime = lxRuntime(context, script.id)
                 val code = script.catalog.code
                 if (!runtime.declaresRecommendations(code)) return@withContext emptyList<MusicTrack>()
                 val raw = runtime.callAction("recommend", mapOf("source" to code, "page" to 1, "limit" to 24))
                 parseLxResults(raw.toString(), source).distinctBy { it.id }
             }
+            if (updated.isNotEmpty()) directTracks = updated
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            directTracks = emptyList()
+            // Keep the last good response during a transient script error.
         } finally {
             checkingScript = false
         }
@@ -1368,7 +1369,7 @@ private fun MeloXHomeLayout(
     }
     val scriptTracks = remember(catalogBlocks, script, directTracks, checkingScript) {
         when {
-            script == null || checkingScript -> emptyList()
+            script == null -> emptyList()
             directTracks.isNotEmpty() -> directTracks
             else -> catalogBlocks.orEmpty().filterIsInstance<HomeBlock.Tracks>()
                 .flatMap { it.values }.mapNotNull { it.toMusicTrack() }
@@ -1376,12 +1377,12 @@ private fun MeloXHomeLayout(
         }
     }
     val blocks = if (script == null) catalogBlocks else buildList<HomeBlock> {
-        if (!sonifyAppearance && scriptTracks.isNotEmpty()) {
+        if (scriptTracks.isNotEmpty()) {
             add(HomeBlock.Tracks("为你推荐", recommendationLabel, scriptTracks.take(16).map { DiscoveryTrack.Provider(it) }))
         }
         addAll(catalogBlocks.orEmpty().filterNot { it is HomeBlock.Tracks })
     }
-    val contentReady = !checkingScript && !(source == MusicSource.Local && refreshing && catalogBlocks.isNullOrEmpty()) && (catalogBlocks != null || directTracks.isNotEmpty() ||
+    val contentReady = (!checkingScript || scriptTracks.isNotEmpty()) && !(source == MusicSource.Local && refreshing && catalogBlocks.isNullOrEmpty()) && (catalogBlocks != null || directTracks.isNotEmpty() ||
         (error != null && !refreshing))
     PrepareHomeForLaunch(
         ready = contentReady,

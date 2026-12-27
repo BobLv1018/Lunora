@@ -643,7 +643,7 @@ fun ProviderServicesScreen(
                     MeloXIosListRow(
                         title = source.metadata.name ?: source.id,
                         subtitle = listOfNotNull(
-                            if (isActive) "单音源搜索与播放" else null,
+                            if (isActive) "首页推荐 · 搜索 · 播放" else null,
                             source.metadata.version?.let { "v$it" },
                             source.metadata.author,
                             source.metadata.expirationTime?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.provider_expires, it) },

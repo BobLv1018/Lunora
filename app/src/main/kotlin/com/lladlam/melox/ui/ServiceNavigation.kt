@@ -19,10 +19,13 @@ internal val LocalNavigationHasSearch = compositionLocalOf { false }
 // "Search" is a special destination, not a member of availableRootTabs.
 // The rail and capsule already expose their own independent search control.
 internal fun navigationHasSearch(docked: Boolean, rail: Boolean, available: List<AppTab>,
-    order: List<String>, count: Int): Boolean =
-    !docked || rail || AppTab.Search.name in com.lladlam.melox.ui.settings.availableDockTabs(
+    order: List<String>, count: Int, mine: Boolean = true, more: Boolean = false): Boolean {
+    if (!docked || rail) return true
+    val pages = com.lladlam.melox.ui.settings.availableDockTabs(
         order, available.mapTo(mutableSetOf()) { it.name }, count,
     )
+    return AppTab.Search.name in com.lladlam.melox.ui.settings.dockButtonSlots(pages, mine, more)
+}
 internal val LocalServiceSelector = compositionLocalOf<((MusicSource) -> Unit)?> { null }
 
 @Composable

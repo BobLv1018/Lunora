@@ -41,7 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun QQAccountHomeScreen(uin: String, onBack: () -> Unit) {
+internal fun QQAccountHomeScreen(uin: String, embedded: Boolean = false, onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext
     val revision by QQMusicSessionStore.accountRevision.collectAsState()
     val current = remember(revision) { QQMusicSessionStore.read(app).takeIf { it.isLoggedIn }?.uin }
@@ -49,11 +49,11 @@ internal fun QQAccountHomeScreen(uin: String, onBack: () -> Unit) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    key(uin) { QQAccountDetails(uin, onBack) }
+    key(uin) { QQAccountDetails(uin, embedded, onBack) }
 }
 
 @Composable
-private fun QQAccountDetails(uin: String, onBack: () -> Unit) {
+private fun QQAccountDetails(uin: String, embedded: Boolean, onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext
     val source = MusicSource.QQMusic
     val library = remember(app) { MeloXMusicProviders.create(app).require(source) as UserLibraryCapability }
@@ -123,6 +123,7 @@ private fun QQAccountDetails(uin: String, onBack: () -> Unit) {
     MeloXPinnedListPage(
         title = stringResource(R.string.account_profile_title),
         onNavigateBack = onBack,
+        showBackButton = !embedded,
         bottomPadding = MeloXBottomContentClearance,
     ) {
         item(key = "qq-hero") {

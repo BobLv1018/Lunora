@@ -17,6 +17,16 @@ internal fun dockPlayerProgress(
     else -> fraction.coerceIn(0f, 1f)
 }
 
+// A shared child can be remeasured to the dock while the transition clock
+// is still near full size. Use its measured height, independent of which
+// shared-bounds spec Compose chose after an interruption.
+internal fun dockFrameLimit(height: Float, dockHeight: Float, windowHeight: Float): Float {
+    if (!height.isFinite() || !dockHeight.isFinite() || !windowHeight.isFinite() ||
+        dockHeight <= 0 || windowHeight <= dockHeight + 1 || height <= 0) return 1f
+    val ratio = ((height - dockHeight) / (windowHeight - dockHeight)).coerceIn(0f, 1f)
+    return (ratio * 1.5f).coerceAtMost(1f)
+}
+
 // A seek can hit the end of its time range before sharedBounds has filled the window.
 // In that interval the underlying page is still part of the visible frame.
 internal fun playerCanOccludePage(

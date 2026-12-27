@@ -787,9 +787,9 @@ private fun DrawScope.drawMorphSourceSnapshot(
     // For wide horizontal rows (which often have transparent backgrounds over the page),
     // paint the page backdrop color behind the 1:1 width-matched snapshot so nothing bleeds through.
     // For square/portrait cards, the cover-scaled GPU layer already fills 100% of the container.
-    if (headerReveal || srcAspect > 1.65f) {
+    if (headerReveal || srcAspect > 1.65f || progress > .055f) {
         drawRect(
-            color = backdropColor.copy(alpha = backdropColor.alpha * morphSmoothStep(progress, .02f, .22f)),
+            color = backdropColor.copy(alpha = backdropColor.alpha * morphSmoothStep(progress, .055f, .20f)),
             topLeft = Offset(curLeft, curTop),
             size = Size(curW, curH),
         )
@@ -803,14 +803,22 @@ private fun DrawScope.drawMorphSourceSnapshot(
     val drawH = srcH * drawScale
     val tx = curLeft + (curW - drawW) * 0.5f
     val ty = curTop + (curH - drawH) * 0.5f
+    // Snapshots contain the original caption. Fade the snapshot in a local
+    // layer so its opacity is never retained by the shared cached RenderNode.
+    val ink = morphOriginInk(progress)
+    if (ink <= 0f) return
+    val canvas = drawContext.canvas
+    val fade = ink < 1f
+    if (fade) canvas.saveLayer(Rect(curLeft, curTop, curLeft + curW, curTop + curH),
+        androidx.compose.ui.graphics.Paint().apply { alpha = ink })
     try {
         translate(left = tx, top = ty) {
             scale(scaleX = drawScale, scaleY = drawScale, pivot = Offset.Zero) {
                 drawLayer(layer)
             }
         }
-    } catch (_: Throwable) {
-        // Safe fallback if hardware layer was released during configuration/theme change.
+    } finally {
+        if (fade) canvas.restore()
     }
 }
 
@@ -1180,7 +1188,7 @@ internal fun MeloXSongOriginPlayerHost(
                     }
                     drawContent()
                     val layer = owner.element
-                    if (p >= .54f || owner.elementOwner != originId || layer.isReleased ||
+                    if (p >= (if (poster) .34f else .20f) || owner.elementOwner != originId || layer.isReleased ||
                         layer.size.width <= 0 || layer.size.height <= 0
                     ) return@drawWithContent
 
@@ -1191,8 +1199,7 @@ internal fun MeloXSongOriginPlayerHost(
                     val movingCover = cover?.let { artworkArc(it, flight.targetBounds() ?: it, p) }
                     val bounds = songElementBounds(row, shell, cover, movingCover)
                     val factor = bounds.width / layer.size.width
-                    layer.alpha = if (poster) 1f - morphSmoothStep(p, .18f, .42f)
-                        else 1f - morphSmoothStep(p, .09f, .54f)
+                    layer.alpha = if (poster) 1f - morphSmoothStep(p, .18f, .34f) else morphOriginInk(p)
                     translate(bounds.left, bounds.top) {
                         scale(factor, pivot = Offset.Zero) { drawLayer(layer) }
                     }
@@ -1217,7 +1224,8 @@ internal fun MeloXSongOriginPlayerHost(
                             alpha = 1f
                             return@graphicsLayer
                         }
-                        alpha = morphSmoothStep(p, if (poster) .34f else 0f, surfaceFadeEnd)
+                        val captured = owner.elementOwner == originId && !owner.element.isReleased
+                        alpha = morphSmoothStep(p, if (poster) .34f else if (captured) .20f else 0f, surfaceFadeEnd)
                         geometry(cachedOrigin, size, rawP, innerGeomOut)
                         transformOrigin = TransformOrigin(0f, 0f)
                         scaleX = innerGeomOut[4]
@@ -1662,8 +1670,11 @@ internal fun MeloXInterruptiblePage(
     }
 }
 
-private fun meloXInlineDestinationAlpha(progress: Float): Float =
-    morphSmoothStep(progress, 0.08f, 0.42f)
+internal fun morphOriginInk(progress: Float): Float =
+    1f - morphSmoothStep(progress, .055f, .20f)
+
+internal fun meloXInlineDestinationAlpha(progress: Float): Float =
+    morphSmoothStep(progress, .20f, .42f)
 
 @Composable
 private fun MeloXInlinePage(
@@ -1898,7 +1909,6 @@ private fun MeloXInlinePage(
                     // when a GPU source snapshot is present (HyperOS Calendar makeScaleUpDown fidelity).
                     alpha = when {
                         hostState.cachedOrigin == null -> morphSmoothStep(p, .01f, .85f)
-                        hostState.closing && origin.hasValidSnapshot -> morphSmoothStep(p, 0f, .055f)
                         origin.hasValidSnapshot -> 1f
                         else -> morphSmoothStep(p, 0f, .16f)
                     }

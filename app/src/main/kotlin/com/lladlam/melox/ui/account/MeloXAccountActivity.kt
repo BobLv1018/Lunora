@@ -105,7 +105,7 @@ class MeloXAccountActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun AccountHomeScreen(userId: Long, onBack: () -> Unit) {
+internal fun AccountHomeScreen(userId: Long, onBack: () -> Unit, embedded: Boolean = false) {
     val uiResources = LocalResources.current
     val context = LocalContext.current
     val app = context.applicationContext
@@ -158,6 +158,7 @@ internal fun AccountHomeScreen(userId: Long, onBack: () -> Unit) {
     LaunchedEffect(userId) { if (profile == null) refresh() }
 
     selectedPlaylist?.let { playlist ->
+        androidx.activity.compose.BackHandler { selectedPlaylist = null }
         MeloXUnifiedPlaylistDetailScreen(playlist = playlist, onBack = { selectedPlaylist = null })
         return
     }
@@ -165,6 +166,7 @@ internal fun AccountHomeScreen(userId: Long, onBack: () -> Unit) {
     MeloXPinnedListPage(
         title = stringResource(R.string.account_profile_title),
         onNavigateBack = onBack,
+        showBackButton = !embedded,
         bottomPadding = MeloXBottomContentClearance,
     ) {
         profile?.let { value ->

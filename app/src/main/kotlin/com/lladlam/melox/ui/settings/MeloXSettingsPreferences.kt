@@ -476,6 +476,7 @@ object MeloXSettingsRuntime {
     val activeDockCount get() = if (bottomTabStyle == BottomTabStyle.Cloud) cloudTabCount else dockTabCount
     var serviceHome by mutableStateOf(true)
         internal set
+    var dockMineVisible by mutableStateOf(true)
     var dockMoreVisible by mutableStateOf(true)
         internal set
     var dockMoreHidden by mutableStateOf(emptySet<String>())
@@ -552,6 +553,7 @@ object MeloXSettingsRuntime {
         cloudTabCount = normalizedTabCount(MeloXSettingsPreferences.int(app, CLOUD_COUNT_KEY), DOCK_TAB_LIMIT)
         cloudTabs = normalizedDockTabs(MeloXSettingsPreferences.string(app, CLOUD_TABS_KEY), defaultCloudTabs)
         serviceHome = MeloXSettingsPreferences.boolean(app, SERVICE_HOME_KEY, true)
+        dockMineVisible = MeloXSettingsPreferences.boolean(app, DOCK_MINE_KEY, true)
         dockMoreVisible = MeloXSettingsPreferences.boolean(app, DOCK_MORE_KEY, true)
         dockMoreHidden = hiddenDockTabs(MeloXSettingsPreferences.string(app, DOCK_HIDDEN_KEY))
         capsuleTabCount = normalizedTabCount(MeloXSettingsPreferences.int(app, CAPSULE_COUNT_KEY), CAPSULE_TAB_LIMIT)
@@ -1026,6 +1028,7 @@ object MeloXSettingsPreferences {
             com.lladlam.melox.core.lyrics.LyricBindingStore.clear(context)
         }
         when (key) {
+            DOCK_MINE_KEY -> MeloXSettingsRuntime.dockMineVisible = value
             DOCK_MORE_KEY -> MeloXSettingsRuntime.dockMoreVisible = value
             SERVICE_HOME_KEY -> MeloXSettingsRuntime.serviceHome = value
             "general_split_screen" -> MeloXSettingsRuntime.splitScreenEnabled = value

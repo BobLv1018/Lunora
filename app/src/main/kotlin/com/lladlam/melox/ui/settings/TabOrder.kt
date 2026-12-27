@@ -9,6 +9,7 @@ internal const val CLOUD_TABS_KEY = "cloud_dock_tabs"
 internal const val CLOUD_COUNT_KEY = "cloud_dock_count"
 internal const val SERVICE_HOME_KEY = "service_home"
 internal const val DOCK_TAB_LIMIT = 6
+internal const val DOCK_MINE_KEY = "dock_show_mine"
 internal const val DOCK_MORE_KEY = "dock_show_more"
 internal const val DOCK_HIDDEN_KEY = "dock_more_hidden"
 internal const val DOCK_COUNT_KEY = "dock_tab_count"
@@ -60,6 +61,22 @@ internal fun availableDockTabs(order: List<String>, available: Set<String>, coun
     }
     return if (visible.size >= 2) visible
     else listOf(listOf("Home", "Swipe", "Library").firstOrNull { it in available } ?: "Search", "Mine")
+}
+
+// Keep the saved ordering intact. A displaced page remains reachable in More.
+internal fun dockButtonSlots(pages: List<String>, mine: Boolean, more: Boolean, limit: Int = DOCK_TAB_LIMIT): List<String> {
+    val result = pages.filterNot { it == "Mine" || it == "More" }.distinct().toMutableList()
+    if (result.isEmpty()) result += "Home"
+    val capacity = (limit - (if (mine) 1 else 0) - (if (more) 1 else 0)).coerceAtLeast(1)
+    while (result.size > capacity) result.removeAt(result.lastIndex)
+    if (!more && "Settings" !in result) {
+        // Swap only the last visible destination. The stored order survives toggling More.
+        if (result.size == capacity) result.removeAt(result.lastIndex)
+        result += "Settings"
+    }
+    if (mine) result.add(pages.indexOf("Mine").takeIf { it >= 0 }?.coerceAtMost(result.size) ?: result.size, "Mine")
+    if (more) result += "More"
+    return result
 }
 
 internal fun normalizedTabOrder(stored: String): List<String> {

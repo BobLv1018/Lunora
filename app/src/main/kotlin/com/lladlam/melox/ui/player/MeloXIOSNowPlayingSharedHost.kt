@@ -722,6 +722,13 @@ fun MeloXIOSNowPlayingSharedHost(
         }
         // ★ 2026-10-25：转屏形变未结束先不退出（见 `orientationBusy`）。
         if (orientTransition.isRunning) return@BackHandler
+        if (collapseEngaged) {
+            collapseEngaged = false
+            gestureCollapseProgress = 0f
+            seeker.cancel()
+            onDismiss()
+            return@BackHandler
+        }
         when {
             showComments -> toggleComments()
             MeloXSettingsRuntime.playerShell == MeloXPlayerShell.Classic && page != MeloXNowPlayingPage.Artwork -> {
@@ -984,8 +991,7 @@ fun MeloXIOSNowPlayingSharedHost(
         androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
             if (collapseEngaged) settleFromCurrent(0f, cancelled = true)
         }
-        val finishInterruptedPull = if (page == MeloXNowPlayingPage.Artwork && !isLandscape) Modifier else
-            Modifier.pointerInput(page, isLandscape, dragRangePx) {
+        val finishInterruptedPull = Modifier.pointerInput(page, isLandscape, dragRangePx) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     try {

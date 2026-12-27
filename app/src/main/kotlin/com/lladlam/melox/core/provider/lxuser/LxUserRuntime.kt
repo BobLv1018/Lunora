@@ -82,6 +82,7 @@ class LxUserRuntime(
     private var initedSent = false
     private var updateAlertSent = false
     private val sourceQualities = mutableMapOf<String, List<String>>()
+    private val wireActions = mutableMapOf<String, Map<String, String>>()
     private val sourceActions = mutableMapOf<String, Set<String>>()
     private val activeCalls = ConcurrentHashMap<Int, Call>()
     private var nextCallId = 1
@@ -165,7 +166,7 @@ class LxUserRuntime(
             "Unsupported LX action: $action"
         }
         val source = args["source"]?.toString() ?: "kw"
-        val info = if (action == "search" || action == "recommend") args else mapOf(
+        val info = if (action == "search" || action == "recommend") lxCatalogArgs(args) else mapOf(
             "type" to (args["type"] ?: "128k"),
             "musicInfo" to (args["musicInfo"] ?: args),
         )
@@ -174,7 +175,8 @@ class LxUserRuntime(
         val errorRef = AtomicReference<Throwable?>()
         val done = CountDownLatch(1)
 
-        val requestArg = createJsObject(mapOf("source" to source, "action" to action, "info" to info))
+        val wireAction = wireActions[source]?.get(action) ?: action
+        val requestArg = createJsObject(mapOf("source" to source, "action" to wireAction, "info" to info))
         val handler = requestHandlers.firstOrNull()
         if (handler != null && sourceActions.isNotEmpty() && action !in sourceActions[source].orEmpty()) {
             throw IllegalStateException("LX source $source does not declare $action")
@@ -694,7 +696,7 @@ class LxUserRuntime(
                 else -> return@forEach
             }
             if (info["type"]?.toString() != "music") return@forEach
-            val declaredQualities = when (val raw = info["qualitys"]) {
+            val declaredQualities = when (val raw = info["qualitys"] ?: info["qualities"]) {
                 is QuickJSObject -> raw.toArray().mapNotNull { it?.toString() }
                 is List<*> -> raw.mapNotNull { it?.toString() }
                 else -> emptyList()
@@ -705,9 +707,13 @@ class LxUserRuntime(
                 else -> emptyList()
             }
             val qualities = SUPPORT_LX_QUALITIES.filter { it in declaredQualities }
-            val actions = SUPPORT_LX_ACTIONS.filter { it in declaredActions }
-            if (qualities.isNotEmpty()) sourceQualities[source] = qualities
-            if (actions.isNotEmpty()) sourceActions[source] = actions.toSet()
+            val mapping = declaredActions.mapNotNull { raw ->
+                lxActionName(raw)?.let { it to raw }
+            }.toMap()
+            wireActions[source] = mapping
+            val actions = SUPPORT_LX_ACTIONS.filter { it in mapping }
+            sourceQualities[source] = qualities
+            if (declaredActions.isNotEmpty()) sourceActions[source] = actions.toSet()
         }
     }
 

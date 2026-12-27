@@ -62,9 +62,9 @@ internal object ServicePreparation {
                     listOf(MusicSource.QQMusic to "tx", MusicSource.Netease to "wy",
                         MusicSource.KugouLite to "kg", MusicSource.Kuwo to "kw")
                         .filter { (_, code) -> runtime.supportsSource(code) && runtime.supportsAction(code, "musicUrl") }
-                        .map { (source, code) -> LxCatalog(source, code, runtime.declaresSearch(code)) }
-                        .sortedByDescending { it.source == key.preferred }
-                        .let { choices -> if (choices.any { it.direct }) choices.filter { it.direct } else choices }
+                        .map { (source, code) -> LxCatalog(source, code, runtime.declaresSearch(code), runtime.declaresRecommendations(code)) }
+                        .sortedWith(compareByDescending<LxCatalog> { it.recommends }
+                            .thenByDescending { it.direct }.thenByDescending { it.source == key.preferred })
                 }
             }
         }
