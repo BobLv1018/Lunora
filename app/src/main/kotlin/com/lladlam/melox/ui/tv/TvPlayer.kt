@@ -164,9 +164,11 @@ internal fun TvPlayer(state: MeloXPlaybackUiState, focus: TvFocus, flight: TvFli
     val layout = key(state.mediaId) { rememberLazyListState() }
     val unsynced = lyrics.isUnsynchronized
     val manual = unsynced || !MeloXSettingsRuntime.lyricAutoFollowEnabled
-    val steps = remember(layout, manual) { Channel<Int>(Channel.CONFLATED) }
+    val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    val readingActive = flight.active && windowFocused
+    val steps = remember(layout, manual, readingActive) { Channel<Int>(Channel.CONFLATED) }
     LaunchedEffect(layout, steps, reduced, flight.active) {
-        if (!manual || !flight.active) return@LaunchedEffect
+        if (!manual || !readingActive) return@LaunchedEffect
         for (direction in steps) {
             // A very long line can be taller than the window. Move by visible distance,
             // keep key repeat bounded and stop receiving events when the song changes.
@@ -182,7 +184,7 @@ internal fun TvPlayer(state: MeloXPlaybackUiState, focus: TvFocus, flight: TvFli
             Key.DirectionUp -> -1
             else -> return false
         }
-        if (!manual || !flight.active || lines.isEmpty()) return false
+        if (!manual || !readingActive || lines.isEmpty()) return false
         steps.trySend(step)
         return true
     }
@@ -191,7 +193,6 @@ internal fun TvPlayer(state: MeloXPlaybackUiState, focus: TvFocus, flight: TvFli
     var restoreControls by remember { mutableStateOf(true) }
     BackHandler(immersive && flight.active) { immersive = false }
     val returnKeys = remember { androidx.compose.ui.focus.FocusRequester() }
-    val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     TvStudio(palette, immersive) { amount, tone ->
         val colors = MaterialTheme.colorScheme
         BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { focused = it.hasFocus }.focusGroup()) {
@@ -264,8 +265,11 @@ internal fun TvPlayer(state: MeloXPlaybackUiState, focus: TvFocus, flight: TvFli
                     }
                 } else {
                     var lastIndex by remember(layout, lines) { mutableIntStateOf(-1) }
-                    LaunchedEffect(layout, index, lines, manual, reduced) {
-                        if (manual) return@LaunchedEffect
+                    LaunchedEffect(layout, index, lines, manual, reduced, readingActive, maxHeight, maxWidth) {
+                        if (manual || !readingActive) {
+                            lastIndex = -1
+                            return@LaunchedEffect
+                        }
                         val current = index.coerceIn(lines.indices)
                         if (reduced || lastIndex < 0 || kotlin.math.abs(current - lastIndex) > 3) {
                             layout.scrollToItem(current)

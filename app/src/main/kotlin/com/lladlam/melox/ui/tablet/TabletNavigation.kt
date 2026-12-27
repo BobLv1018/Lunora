@@ -51,7 +51,12 @@ internal fun tabletTabs(
     available: List<AppTab>, active: AppTab, order: List<String>, count: Int, more: Boolean, hidden: Set<String>,
 ): List<AppTab> {
     val byName = available.associateBy { it.name }
-    val pinned = availableDockTabs(order, byName.keys, count)
+    // Search is provided by the rail and Mine is a phone-only slot. Neither
+    // should remove an actual destination from a tablet with More disabled.
+    val pinned = if (count in 2..com.lladlam.melox.ui.settings.DOCK_TAB_LIMIT) {
+        (order + available.map { it.name }).distinct()
+            .filter { it in byName && it != "Search" }.take(count)
+    } else availableDockTabs(order, byName.keys, count)
     val others = if (more) dockDestinations(available, pinned, hidden) else emptyList()
     return (pinned.mapNotNull(byName::get) + others + active + AppTab.Settings)
         .filter { it != AppTab.Search && it in available }

@@ -120,7 +120,8 @@ private fun TabletLyrics(state: MeloXPlaybackUiState, active: Boolean, compact: 
         val unsynced = lyrics.isUnsynchronized
         val target = (lyrics.activeRows.minOrNull() ?: lyrics.index).coerceIn(lyrics.lines.indices)
         var following by remember(state.mediaId) { mutableStateOf(true) }
-        LaunchedEffect(dragging, list, list.isScrollInProgress) {
+        LaunchedEffect(dragging, list, list.isScrollInProgress, active) {
+            if (!active) return@LaunchedEffect
             if (dragging) following = false
             else if (!following && !list.isScrollInProgress) {
                 delay(3_500)
@@ -129,8 +130,8 @@ private fun TabletLyrics(state: MeloXPlaybackUiState, active: Boolean, compact: 
         }
         val auto = !unsynced && MeloXSettingsRuntime.lyricAutoFollowEnabled
         val effects = if (auto && following) rememberWideLyricBlur() else null
-        LaunchedEffect(state.mediaId, list, active, target, following, auto, reduced) {
-            if (!active || !following || !auto) return@LaunchedEffect
+        LaunchedEffect(state.mediaId, list, active, target, following, auto, reduced, dragging, maxHeight, maxWidth) {
+            if (!active || dragging || !following || !auto) return@LaunchedEffect
             if (reduced || kotlin.math.abs(list.firstVisibleItemIndex - target) > 3) list.scrollToItem(target)
             else list.animateScrollToItem(target)
         }

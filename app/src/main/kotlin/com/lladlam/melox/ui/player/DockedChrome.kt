@@ -184,7 +184,9 @@ internal fun DockedChrome(
 ) {
     // The shared exit must keep its original bounds until the reverse trip completes.
     val tabHaptic = meloXHaptic()
-    var panel by remember(selected, MeloXSettingsRuntime.dockMoreVisible) { mutableStateOf(DockPanel.Closed) }
+    var panel by remember(selected, playerOnly, MeloXSettingsRuntime.bottomTabStyle,
+        MeloXSettingsRuntime.activeDockTabs, MeloXSettingsRuntime.activeDockCount,
+        MeloXSettingsRuntime.dockMineVisible, MeloXSettingsRuntime.dockMoreVisible) { mutableStateOf(DockPanel.Closed) }
     if (!hasMedia && panel != DockPanel.Mine && panel != DockPanel.Closed) {
         SideEffect { panel = DockPanel.Closed }
     }
@@ -192,7 +194,7 @@ internal fun DockedChrome(
     val app = LocalContext.current.applicationContext
     val showMine = MeloXSettingsRuntime.dockMineVisible
     val showMore = MeloXSettingsRuntime.dockMoreVisible
-    var viewingAccount by remember(selected, accountSource, showMine) { mutableStateOf(false) }
+    var viewingAccount by remember(selected, accountSource, showMine, playerOnly) { mutableStateOf(false) }
     val order = MeloXSettingsRuntime.activeDockTabs
     val count = MeloXSettingsRuntime.activeDockCount
     val cloud = MeloXSettingsRuntime.bottomTabStyle == BottomTabStyle.Cloud
@@ -224,6 +226,7 @@ internal fun DockedChrome(
     if (!hasMedia || panel.isSheet) SideEffect { hitRect.value = null }
     DisposableEffect(hitRect) { onDispose { hitRect.value = null } }
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        val dockWidth = maxWidth
         val short = maxHeight < 500.dp
         val motionOff = MeloXSettingsRuntime.reduceMotion
         val backdrop = Modifier.graphicsLayer {
@@ -336,7 +339,9 @@ internal fun DockedChrome(
                         if (heart && tabAt(i) == AppTab.Swipe) base.meloXMorphOrigin("service_bottom_Swipe", 18.dp)
                         else base
                     if (liquidEnabled() && active >= 0) {
-                        key(pinned) {
+                        // GlassTabs remembers the measured slots and the previous drag.
+                        // Never carry the old coordinate system across a window resize.
+                        key(pinned, cloud, dockWidth, short, LocalDensity.current.density) {
                             val accent = if (!cloud) MaterialTheme.colorScheme.primary else if (ink == Color.White) Color(0xffff828c) else Color(0xffb6082a)
                             val glass = navigationGlass(ink, accent)
                             val style = remember(glass, cloud) {
@@ -464,7 +469,11 @@ private fun DockCaption(label: String, active: Boolean, color: Color) {
         scaleX = .97f + .03f * activation.value
         scaleY = scaleX
     }, contentAlignment = Alignment.Center) {
-        Text(label, fontSize = labelSize, lineHeight = with(density) { 16.dp.toSp() },
+        val minimum = with(density) { 9.dp.toSp() }
+        val sizing = remember(minimum, labelSize) {
+            if (labelSize > minimum) androidx.compose.foundation.text.TextAutoSize.StepBased(minimum, labelSize, .5.sp) else null
+        }
+        Text(label, fontSize = labelSize, autoSize = sizing, lineHeight = with(density) { 16.dp.toSp() },
             color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.Medium)
     }

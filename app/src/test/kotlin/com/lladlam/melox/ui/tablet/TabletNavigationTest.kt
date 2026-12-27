@@ -9,6 +9,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TabletNavigationTest {
+    @Test fun phoneShortcutsDoNotConsumeRailDestinations() {
+        val order = listOf("Search", "Home", "Mine", "History", "Library")
+        val all = listOf(Home, Library, History, Cloud, Podcasts, Settings)
+        assertEquals(listOf(Home, History, Library, Settings),
+            tabletTabs(all, Home, order, 3, false, emptySet()))
+        assertEquals(listOf(Home, History, Cloud, Settings),
+            tabletTabs(all - Library, Cloud, order, 3, false, emptySet()))
+    }
+
     @Test fun dockPreferencesAndActiveDestinationSurviveChangingToRail() {
         val all = listOf(Home, Library, History, Cloud, Podcasts, Settings)
         val order = listOf("Library", "Search", "Home", "Mine")
