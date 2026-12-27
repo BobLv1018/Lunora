@@ -11,8 +11,12 @@ plugins {
 
 val lunoraUiChecks = providers.gradleProperty("lunoraUiChecks").orNull == "true"
 if (lunoraUiChecks) {
+    // The capsule geometry library ships Java 21 bytecode. Only the JVM UI tests
+    // load those classes directly, Android builds go through D8/R8.
+    val uiLauncher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }
     // Robolectric's FileDescriptor shadow uses the JVM descriptor for the native image decoder.
     tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        javaLauncher.set(uiLauncher)
         jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED")
     }
 }
@@ -207,8 +211,8 @@ android {
         manifestPlaceholders["lunoraTouchRequired"] = (lunoraTarget == "mobile").toString()
         minSdk = 24
         targetSdk = 37
-        versionCode = 147
-        versionName = "0.10.33"
+        versionCode = 148
+        versionName = "0.10.34"
         testInstrumentationRunner = providers.gradleProperty("meloxTestInstrumentationRunner")
             .getOrElse("com.lladlam.melox.core.autosync.AutoSyncDeviceRunner")
         // ⚠ 不要在这里加 ndk.abiFilters：本工程用的是 splits.abi（见上方 splits 块），

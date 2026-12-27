@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
@@ -30,6 +31,30 @@ import org.robolectric.annotation.LooperMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class ScreenParityTest {
+    @Test fun tvLanReceiverIsOptInAndCanBeDisabledWithTheRemote() {
+        val lab = Checks()
+        val focus = androidx.compose.ui.focus.FocusRequester()
+        lab.render("tvLan", after = { activity ->
+            val prefs = com.lladlam.melox.lan.MeloXLanPreferences(activity)
+            assertFalse(prefs.enabled)
+            val confirm = android.view.KeyEvent.KEYCODE_DPAD_CENTER
+            assertTrue(focus.requestFocus())
+            lab.waitFrame(120)
+            lab.key(activity, confirm)
+            assertTrue(prefs.enabled)
+            lab.key(activity, confirm)
+            assertFalse(prefs.enabled)
+            assertFalse(com.lladlam.melox.lan.MeloXLanRuntime.receiving())
+        }) {
+            // Standalone row needs the same D-pad input mode as TelevisionHome.
+            val input = androidx.compose.ui.platform.LocalInputModeManager.current
+            LaunchedEffect(input) { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+            Box(Modifier.fillMaxSize().focusRequester(focus), contentAlignment = Alignment.Center) {
+                com.lladlam.melox.ui.tv.TvLanReceiver()
+            }
+        }
+    }
+
     @Test fun tvSearchAndBack() = Checks().livingRoomSearchAndCursorEscape()
     @Test fun tvFocusStorm() = Checks().livingRoomKeyStorm()
     @Test fun tvPlayerOptions() = Checks().shortTelevisionPlayerSettings()
@@ -55,7 +80,8 @@ class ScreenParityTest {
             }
             repeat(TvSection.History.ordinal) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
             key(KeyEvent.KEYCODE_DPAD_CENTER)
-            text("本机还没有播放记录")
+            text("本机")
+            text("暂无本机记录，登录音乐服务后也可查看云端")
             lab.capture(a.window.decorView, "tvHistory")
             key(KeyEvent.KEYCODE_DPAD_LEFT)
             repeat(TvSection.History.ordinal - TvSection.Search.ordinal) { key(KeyEvent.KEYCODE_DPAD_UP) }

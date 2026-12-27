@@ -1,8 +1,10 @@
 # Lunora
 
-### Android 公开预览版
+### Android 公开发行版
 
-[公开源码与下载](https://github.com/BobLv1018/Lunora-Android)单独维护。私有开发仓库继续走原同步流程。不要把私有分支、历史、工作目录或日常安装包推到公开仓库。公开版以独立目录、独立构建和公开版说明为准，使用 Google Material Icons Round，排除私有服务参数、受限 PV 及原字体。
+[公开源码与安装说明](https://github.com/BobLv1018/Lunora-Android)单独维护。[0.10.34 正式版](https://github.com/BobLv1018/Lunora-Android/releases/tag/v0.10.34)仅提供 com.luna.music 的双 ARM 通用包。私有开发仓库继续走原同步流程。不要把私有分支、历史、工作目录或日常安装包推到公开仓库。公开版以独立目录、独立构建和公开版说明为准，使用 Google Material Icons Round，排除私有服务参数、受限 PV 及原字体。
+
+GitHub 正式版沿用公开预览版证书。日常开发包也可使用同一包名，但签名可能不同。签名前核对来源、包名、版本和证书，升级失败时保留用户数据。发布附件只选公开仓库以分发参数构建且经过校验的 Release APK 和对应 SHA-256 文件。不要上传日常交付文件。
 
 
 Lunora 包含 Android 音乐播放器和 [Windows 桌面版](windows/README.md)。两端分别构建，各自保留本地曲库。
@@ -134,7 +136,7 @@ git status -sb
 
 ## 本地构建
 
-需要 JDK 17、Android SDK 37、NDK 29.0.14206865 和 CMake 3.22.1。项目提供 Gradle 9.6.1 Wrapper。通过 Android Studio 配置 SDK 或设置 `ANDROID_HOME`。首次构建需要下载依赖和 ONNX Runtime。Apple Music 的可选组件见 [MusicKit 配置](app/libs/README.md)。
+构建需 JDK 17 或 21、Android SDK 37、NDK 29.0.14206865 和 CMake 3.22.1。项目提供 Gradle 9.6.1 Wrapper。运行含玻璃组件的 Robolectric 界面回归时使用 JDK 21 测试运行时，避免 JDK 17 加载高版本字节码失败。通过 Android Studio 配置 SDK 或设置 `ANDROID_HOME`。首次构建需要下载依赖和 ONNX Runtime。Apple Music 的可选组件见 [MusicKit 配置](app/libs/README.md)。
 
 在项目根目录运行以下命令。Windows PowerShell 下将 `./gradlew` 换成 `.\gradlew.bat`。
 

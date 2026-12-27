@@ -26,6 +26,16 @@ class LanPeersTest {
         assertTrue(peers.update(emptyList(), 17000).isEmpty())
     }
 
+    @Test fun directedFailureNeverReturnsAnotherDevice() {
+        val cache = LanPeers()
+        val a = peer("a")
+        val b = peer("b", "10.0.0.12")
+        cache.update(listOf(a), 0)
+        assertTrue(cache.update(emptyList(), 50, b.address).isEmpty())
+        assertEquals(listOf(b), cache.update(listOf(a, b), 100, b.address))
+        assertEquals(listOf(a), cache.update(emptyList(), 150))
+    }
+
     @Test fun newestEndpointSupersedesCachedAddressWithoutReordering() {
         val peers = LanPeers()
         peers.update(listOf(peer("a"), peer("b")), 0)

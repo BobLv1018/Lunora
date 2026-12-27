@@ -1,5 +1,12 @@
 # Lunora 项目地图
 
+## 0.10.34 · 导航降级与公开分发
+
+- NavigationRailLens 和 DockedChrome 在没有折射时复用 navigationSlotDrag，点击仍由各标签处理。电视播放器和播放器设置需等待窗口获得焦点、控件完成布局后再请求初始焦点。电视独立用例需模拟实际入口的方向键输入模式。
+- MeloXLanPreferences 只在没有接收偏好时默认关闭。电视与手机端通过 MeloXLanRuntime 共用接收开关。配对码的界面隐藏不等于失效，控制连接未启用 TLS，只在可信局域网中开启。
+- 公开 Android 仓库单独维护分发参数、版本清单和正式更新筛选。公开预览版与正式版共用公开发行签名，开发日常包可能为不同证书。构建后比较原始安装包证书和 APK 摘要，禁止混用。公开版不提供私有服务参数及受限 PV、字体和 MusicKit SDK。
+
+
 ## 电视扫码、历史与歌词（0.10.33）
 
 电视初始化及网易云账户入口共用 TvNeteaseLogin。每次扫码使用独立临时 CookieJar，复用现有账户校验。二维码、扫码键和用户凭据不得写入开发日志或仓库。TvRequest 以 HistoryScope 区分账号，本机及云端走 PlaybackHistory。TvLyricMotion 使用手机歌词的逐行时序与弹簧曲线，同屏行共享一条动画时钟。

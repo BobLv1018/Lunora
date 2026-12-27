@@ -16,7 +16,9 @@ internal fun validLanAddress(text: String): Boolean {
 internal class LanPeers {
     private val peers = linkedMapOf<String, Pair<MeloXLanDevice, Long>>()
 
-    fun update(found: List<MeloXLanDevice>, now: Long): List<MeloXLanDevice> {
+    fun update(found: List<MeloXLanDevice>, now: Long, target: String? = null): List<MeloXLanDevice> {
+        // A directed lookup must never fall back to the broadcast cache on failure.
+        if (target != null) return found.filter { it.address == target }
         for (peer in found) peers[peer.deviceId] = peer to now
         peers.entries.removeAll { now - it.value.second >= 12_000L }
         return peers.values.map { it.first }

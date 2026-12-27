@@ -205,7 +205,7 @@ class Checks {
                 }
             } }
             waitFrame(80)
-            a.window.decorView.dispatchWindowFocusChanged(true)
+            controller.windowFocusChanged(true)
             waitFrame(720)
             a.window.decorView.invalidate()
             waitFrame(1500)
@@ -1800,7 +1800,7 @@ class Checks {
             it.config.getOrNull(SemanticsProperties.Text)?.map { s->s.text }
                 ?: it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
         }.joinToString(",")
-        assertEquals(1,focused.size)
+        assertEquals("Window focused=${activity.hasWindowFocus()}, visible targets=${all.count { it.config.contains(SemanticsProperties.Focused) }}", 1, focused.size)
         return description
     }
 

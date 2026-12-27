@@ -83,8 +83,6 @@ internal fun MeloXLanOutputPanel(
     val scope = rememberCoroutineScope()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val searching = visible && lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val peers = remember(visible) { LanPeers() }
-    var devices by remember(visible) { mutableStateOf<List<MeloXLanDevice>>(emptyList()) }
     var addressDialog by remember(visible) { mutableStateOf(false) }
     var address by remember(visible) { mutableStateOf("") }
     var directed by remember(visible) { mutableStateOf<String?>(null) }
@@ -101,6 +99,8 @@ internal fun MeloXLanOutputPanel(
     var error by remember { mutableStateOf<String?>(null) }
     var provideAudio by remember { mutableStateOf(true) }
     var permissionGranted by remember { mutableStateOf(MeloXLanPermissions.has(context)) }
+    val peers = remember(visible, permissionGranted) { LanPeers() }
+    var devices by remember(visible, permissionGranted, directed) { mutableStateOf<List<MeloXLanDevice>>(emptyList()) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         permissionGranted = it
     }
@@ -114,8 +114,15 @@ internal fun MeloXLanOutputPanel(
         }
         onDispose { if (searching) MiPlaySession.setPanelVisible(context, false) }
     }
-    LaunchedEffect(visible) {
-        if (!visible) { pinTarget = null; pin = ""; error = null }
+    LaunchedEffect(visible, permissionGranted, searching) {
+        if (!searching) pin = ""
+        if (!visible || !permissionGranted) {
+            pinTarget = null
+            pin = ""
+            error = null
+            addressDialog = false
+            directed = null
+        }
     }
     LaunchedEffect(searching, permissionGranted, refreshTick, directed) {
         if (!searching || !permissionGranted) return@LaunchedEffect
@@ -126,16 +133,16 @@ internal fun MeloXLanOutputPanel(
         while (true) {
             try {
                 val found = MeloXLanRuntime.scan(context, target = target)
-                devices = if (target == null) peers.update(found, android.os.SystemClock.elapsedRealtime()) else found
+                devices = peers.update(found, android.os.SystemClock.elapsedRealtime(), target)
                 scanMessage = when {
-                    target != null && found.isEmpty() -> "未收到回复，请检查 IP 和对方接收开关"
+                    target != null && devices.isEmpty() -> "未收到回复，请检查 IP 和对方接收开关"
                     devices.isEmpty() -> "暂未发现设备，请确认对方已开启接收"
                     else -> null
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                devices = peers.update(emptyList(), android.os.SystemClock.elapsedRealtime())
+                devices = peers.update(emptyList(), android.os.SystemClock.elapsedRealtime(), target)
                 scanMessage = uiResources.getString(R.string.lan_scan_failed)
             }
             if (target != null) break
@@ -210,7 +217,9 @@ internal fun MeloXLanOutputPanel(
     val mode = MeloXLanSession.mode
     val guestTogether = MeloXLanRuntime.guestTogether
     val connected = connection != null && peer != null && !DlnaSession.active && !MiPlaySession.active && !MeloXUsbAudioSession.active
-    val shownDevices = (MeloXLanSession.connections.map { it.device } + devices).distinctBy { it.deviceId }
+    val shownDevices = if (!permissionGranted) emptyList() else
+        (MeloXLanSession.connections.map { it.device } + devices)
+            .filter { directed == null || it.address == directed }.distinctBy { it.deviceId }
     MeloXAudioOutputPlaybackPanel(
         visible = visible,
         state = state,
@@ -439,6 +448,7 @@ internal fun MeloXLanOutputPanel(
             value = pin,
             onValueChange = { pin = it.filter { c -> c in '0'..'9' }.take(4) },
             placeholder = { Text(stringResource(R.string.lan_pin_hint_short)) },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         )
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

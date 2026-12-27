@@ -122,7 +122,9 @@ internal fun TelevisionHome(
     val scopes = histories.orEmpty()
     val selectedScope = scopes.firstOrNull { it.source.value == historySource } ?: scopes.firstOrNull()
     val cloudAvailable = selectedScope?.source?.let(PlaybackHistory::supportsCloud) == true
-    var cloud by rememberSaveable(selectedScope?.bucket) { mutableStateOf(false) }
+    // Scope resolution is asynchronous on resume. A transient null must not reset the selected tab.
+    var cloudSource by rememberSaveable(effectiveSource.value) { mutableStateOf<String?>(null) }
+    val cloud = cloudAvailable && cloudSource == selectedScope?.source?.value
     val historyRevision = if (history && !cloud) PlaybackHistory.changes.collectAsState().value else 0L
     var folder by remember(section, effectiveSource, script, kind, resultKind, account) { mutableStateOf<LibraryFolder?>(null) }
     var returnCursor by remember(section, effectiveSource, script, kind, resultKind, account) { mutableStateOf<String?>(null) }
@@ -439,8 +441,8 @@ internal fun TelevisionHome(
                                     }
                                 } else Text(selectedScope.title, Modifier.weight(1f).align(Alignment.CenterVertically),
                                     fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                TvAction("本机", Modifier.weight(1f), selected = !cloud) { cloud = false }
-                                if (cloudAvailable) TvAction("云端", Modifier.weight(1f), selected = cloud) { cloud = true }
+                                TvAction("本机", Modifier.weight(1f), selected = !cloud) { cloudSource = null }
+                                if (cloudAvailable) TvAction("云端", Modifier.weight(1f), selected = cloud) { cloudSource = selectedScope?.source?.value }
                             }
                         }
                         if (homeCollections && shelf.tracks.isNotEmpty()) {
@@ -515,7 +517,7 @@ internal fun TelevisionHome(
                                         history && histories == null -> Text("正在读取历史…")
                                         history && !cloud && cloudAvailable ->
                                             TvAction("查看云端播放历史", Modifier.fillMaxWidth(), cursor = "empty",
-                                                details = "本机还没有该服务的记录") { cloud = true }
+                                                details = "本机还没有该服务的记录") { cloudSource = selectedScope?.source?.value }
                                         history -> TvAction("管理音乐服务", Modifier.fillMaxWidth(), cursor = "empty",
                                             details = when {
                                                 cloud -> "当前账号的云端暂无记录"
