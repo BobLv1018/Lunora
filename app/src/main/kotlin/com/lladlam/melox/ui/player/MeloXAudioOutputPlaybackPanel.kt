@@ -1,5 +1,6 @@
 package com.lladlam.melox.ui.player
 
+import com.lladlam.melox.miplay.MiPlaySession
 import com.lladlam.melox.ui.player.headset.*
 import android.os.SystemClock
 import androidx.compose.animation.core.Spring
@@ -230,18 +231,21 @@ internal fun MeloXAudioOutputPlaybackPanel(
                     SceneProgressControl(state = state, onShowQuality = {}, showQuality = false)
                     Spacer(Modifier.height(18.dp))
                     val group = com.lladlam.melox.lan.LanCastGroup
-                    if (group.members.isNotEmpty() && group.playHere) {
-                        Text("本机音量", fontSize = 12.sp, color = Color.White, modifier = Modifier.padding(bottom = 6.dp))
+                    // MiPlay has its own group and per-speaker controls below.
+                    if (!MiPlaySession.active && (group.members.isEmpty() || group.playHere)) {
+                        if (group.members.isNotEmpty()) {
+                            Text("本机音量", fontSize = 12.sp, color = Color.White, modifier = Modifier.padding(bottom = 6.dp))
+                        }
+                        OutputPanelSlider(
+                            value = state.volume,
+                            label = stringResource(R.string.player_output_volume),
+                            onChange = state::changeVolume,
+                            onFinish = state::endVolumeDrag,
+                            onStart = state::beginVolumeDrag,
+                            volume = true,
+                        )
+                        Spacer(Modifier.height(16.dp))
                     }
-                    if (group.members.isEmpty() || group.playHere) OutputPanelSlider(
-                        value = state.volume,
-                        label = stringResource(R.string.player_output_volume),
-                        onChange = state::changeVolume,
-                        onFinish = state::endVolumeDrag,
-                        onStart = state::beginVolumeDrag,
-                        volume = true,
-                    )
-                    Spacer(Modifier.height(16.dp))
                     HeadsetButtons(headsets, productMotion) { product.value = it.device }
                     actions()
                     Row(

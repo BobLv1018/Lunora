@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.SystemClock
 import com.lladlam.melox.core.music.model.MusicSource
 import com.lladlam.melox.core.music.model.MusicTrack
-import com.lladlam.melox.core.music.provider.FavoriteCapability
 import com.lladlam.melox.core.music.provider.FavoriteIndex
 import com.lladlam.melox.core.music.provider.MeloXMusicProviders
 import com.lladlam.melox.core.music.provider.MeloXUnifiedFavorites
@@ -105,10 +104,10 @@ internal object QQMusicFavorites {
                     // Local favorites remain usable offline, independently of cloud sync.
                     if (unified) MeloXUnifiedFavorites.set(context, track, favorite)
                     if (uin.isNotEmpty()) {
-                        val provider = MeloXMusicProviders.create(context)[MusicSource.QQMusic] as? FavoriteCapability
+                        val provider = MeloXMusicProviders.create(context)[MusicSource.QQMusic] as? QQMusicProvider
                             ?: throw IOException("QQ 音乐收藏服务暂不可用")
                         try {
-                            provider.setFavorite(track, favorite)
+                            provider.setAccountFavorite(track, favorite, uin, revision)
                         } catch (failure: Exception) {
                             if (failure is CancellationException || !unified) throw failure
                             throw IOException("已更新本地收藏，QQ 音乐同步失败，请检查登录状态", failure)

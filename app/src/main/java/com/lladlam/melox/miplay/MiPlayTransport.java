@@ -251,7 +251,13 @@ public final class MiPlayTransport implements AutoCloseable {
         }));
     }
     public void stop(String id) { submit(() -> call(7, data -> data.writeStringArray(new String[]{id}))); }
-    public void volume(String id, double volume) { submit(() -> call(17, data -> { data.writeStringArray(new String[]{id}); data.writeInt((int) Math.max(0, Math.min(100, volume))); })); }
+    public void volume(String[] ids, int percent) {
+        if (ids.length == 0) return;
+        submit(() -> call(17, data -> {
+            data.writeStringArray(ids);
+            data.writeInt(Math.max(0, Math.min(100, percent)));
+        }));
+    }
     public void queryVolume(String id) { submit(() -> call(18, data -> data.writeStringArray(new String[]{id}))); }
     @Override public synchronized void close() {
         if (closed) return;

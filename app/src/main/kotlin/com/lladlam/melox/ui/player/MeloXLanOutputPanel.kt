@@ -43,6 +43,7 @@ import com.lladlam.melox.dlna.isXiaomiSpeaker
 import com.lladlam.melox.dlna.DlnaDiscovery
 import com.lladlam.melox.dlna.DlnaSession
 import com.lladlam.melox.miplay.MiPlaySession
+import kotlin.math.roundToInt
 import com.lladlam.melox.usb.MeloXUsbAudioSession
 import androidx.compose.runtime.DisposableEffect
 import com.lladlam.melox.lan.MeloXLanConnectResult
@@ -238,16 +239,21 @@ internal fun MeloXLanOutputPanel(
             if (MiPlaySession.available) {
                 Text(stringResource(R.string.miplay_devices), color = Color.White.copy(alpha = .60f),
                     fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
-                val xiaomiDevices = (MiPlaySession.outputs + MiPlaySession.devices).distinctBy { it.id }
+                val outputs = MiPlaySession.outputs
+                val xiaomiDevices = (outputs + MiPlaySession.devices).distinctBy { it.id }
                 if (xiaomiDevices.isNotEmpty()) Text("可逐台加入，组合播放取决于系统与音箱支持。", color = Color.White.copy(.78f), fontSize = 12.sp,
                     modifier = Modifier.padding(bottom = 8.dp))
-                if (MiPlaySession.outputs.size > 1) {
-                    Text("全部音箱 · 统一设置音量", color = Color.White, fontSize = 13.sp)
-                    OutputPanelSlider(MiPlaySession.volume ?: 0f, "全部音箱音量", { MiPlaySession.changeVolume(it) }, {}, volume = true)
+                if (outputs.size > 1) {
+                    val allReported = outputs.all { MiPlaySession.level(it.id) != null }
+                    val mean = MiPlaySession.volume?.takeIf { allReported }
+                    val status = mean?.let { "平均 ${(it * 100).roundToInt()}% · 拖动统一设置" } ?: "等待各台音量回报"
+                    Text("全部音箱 · $status", color = Color.White, fontSize = 13.sp)
+                    OutputPanelSlider(mean ?: 0f, "全部音箱音量", { MiPlaySession.changeVolume(it) }, {},
+                        enabled = mean != null, volume = true)
                     Spacer(Modifier.height(10.dp))
                 }
                 xiaomiDevices.forEach { renderer ->
-                    val active = MiPlaySession.outputs.any { it.id == renderer.id }
+                    val active = MiPlaySession.isConnected(renderer.id)
                     val foreground = if (active) Color.Black else Color.White
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(22.dp))
@@ -269,10 +275,10 @@ internal fun MeloXLanOutputPanel(
                     }
                     if (active) androidx.compose.runtime.key(renderer.id) {
                         val level = MiPlaySession.level(renderer.id)
-                        Text(renderer.name + (level?.let { "  ${(it * 100).toInt()}%" } ?: " · 等待音量回报"),
+                        Text(renderer.name + (level?.let { "  ${(it * 100).roundToInt()}%" } ?: " · 等待音量回报"),
                             color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         OutputPanelSlider(level ?: 0f, renderer.name + "音量",
-                            { MiPlaySession.changeVolume(renderer.id, it) }, {}, volume = true)
+                            { MiPlaySession.changeVolume(renderer.id, it) }, {}, enabled = level != null, volume = true)
                         Spacer(Modifier.height(10.dp))
                     }
                 }
@@ -296,8 +302,13 @@ internal fun MeloXLanOutputPanel(
                         }
                     }
                 }
-                if (MiPlaySession.active && !MiPlaySession.busy) LanOutputAction(stringResource(R.string.miplay_disconnect), true, Modifier.fillMaxWidth()) {
-                    MiPlaySession.disconnect()
+                if (MiPlaySession.active && !MiPlaySession.busy) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LanOutputAction("刷新音箱和音量", true, Modifier.weight(1f)) { MiPlaySession.refresh(context) }
+                        LanOutputAction(stringResource(R.string.miplay_disconnect), true, Modifier.weight(1f)) {
+                            MiPlaySession.disconnect()
+                        }
+                    }
                 }
             }
             if (!MiPlaySession.busy) systemSpeakers()

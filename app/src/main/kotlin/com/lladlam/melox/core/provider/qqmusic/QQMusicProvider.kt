@@ -185,6 +185,10 @@ class QQMusicProvider(
         favorites.setFavorite(track, favorite)
     }
 
+    internal suspend fun setAccountFavorite(track: MusicTrack, favorite: Boolean, uin: String, revision: Long) {
+        favorites.setFavorite(track, favorite, uin, revision)
+    }
+
     override suspend fun homeFeed(
         playlistLimit: Int,
         newSongLimit: Int,

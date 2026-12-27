@@ -64,7 +64,7 @@ public final class MiPlayWireRegression {
     public static void run(Context context) throws Exception {
         verifySnapshot(false);
         verifySnapshot(true);
-        CountDownLatch callbacks = new CountDownLatch(4), commands = new CountDownLatch(2);
+        CountDownLatch callbacks = new CountDownLatch(5), commands = new CountDownLatch(6);
         AtomicReference<String> failure = new AtomicReference<>();
         MiPlayTransport transport = new MiPlayTransport(context, new MiPlayTransport.Listener() {
             @Override public void onReady() { }
@@ -78,7 +78,8 @@ public final class MiPlayWireRegression {
                 callbacks.countDown();
             }
             @Override public void onVolume(String id, double value) {
-                if (!"fixture".equals(id) || value != 55.0) failure.set("Volume parcel misaligned");
+                if (!("fixture".equals(id) && value == 55.0) && !("other".equals(id) && value == 27.0))
+                    failure.set("Volume parcel misaligned");
                 callbacks.countDown();
             }
             @Override public void onError(String message) { failure.set(message); }
@@ -92,7 +93,10 @@ public final class MiPlayWireRegression {
             });
             callback(callback, 7, data -> { data.writeString("fixture"); data.writeInt(1); });
             callback(callback, 14, data -> {
-                HashMap<String, Double> values = new HashMap<>(); values.put("fixture", 55.0); data.writeMap(values);
+                HashMap<String, Double> values = new HashMap<>();
+                values.put("fixture", 55.0);
+                values.put("other", 27.0);
+                data.writeMap(values);
             });
             // Optional custom parcelables must be acknowledged without class-loading their contents.
             callback(callback, 10, data -> data.writeString("ignored optional metadata"));
@@ -101,19 +105,29 @@ public final class MiPlayWireRegression {
             remote.set(transport, new Binder() {
                 @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
                     data.enforceInterface(MiPlayTransport.DESCRIPTOR);
-                    if (code == 6 || code == 28 || code == 17) {
-                        String[] ids = data.createStringArray();
-                        if (ids == null || ids.length != 1 || !"fixture".equals(ids[0])) failure.set("Wrong target device");
-                        if (code != 17 && data.readString() != null) failure.set("Wrong mirror parameter");
+                    if (code != 2) { // close() unregisters the fake client
+                        int index = 6 - (int) commands.getCount();
+                        boolean play = index == 0 || index == 2;
+                        int expectedCode = index == 4 ? 18 : index == 5 ? 7 : 17;
+                        if (play ? (code != 6 && code != 28) : code != expectedCode) failure.set("Wrong command");
+                        String[] expected = index < 2 ? new String[]{"fixture"}
+                                : index < 4 ? new String[]{"fixture", "other"} : new String[]{"other"};
+                        if (!java.util.Arrays.equals(expected, data.createStringArray())) failure.set("Wrong targets");
+                        if (play && data.readString() != null) failure.set("Wrong mirror parameter");
                         if (code == 28 && data.readInt() != 2) failure.set("Wrong audio source");
-                        if (code == 17 && data.readInt() != 55) failure.set("Wrong volume encoding");
+                        if (code == 17 && data.readInt() != (index == 1 ? 55 : 27)) failure.set("Wrong volume encoding");
                         if (data.dataAvail() != 0) failure.set("Unexpected command trailer");
                         commands.countDown();
                     }
                     reply.writeNoException(); reply.writeInt(0); return true;
                 }
             });
-            transport.play("fixture"); transport.volume("fixture", 55);
+            transport.play(new String[]{"fixture"});
+            transport.volume(new String[]{"fixture"}, 55);
+            transport.play(new String[]{"fixture", "other"});
+            transport.volume(new String[]{"fixture", "other"}, 27);
+            transport.queryVolume("other");
+            transport.stop("other");
             if (!commands.await(3, TimeUnit.SECONDS)) throw new AssertionError("Commands did not reach Binder");
             if (failure.get() != null) throw new AssertionError(failure.get());
         } finally { transport.close(); }

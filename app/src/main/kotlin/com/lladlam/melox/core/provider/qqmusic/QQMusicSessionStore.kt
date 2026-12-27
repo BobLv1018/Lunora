@@ -58,11 +58,7 @@ object QQMusicSessionStore {
     fun write(context: Context, cookie: String, playback: Boolean = false): QQMusicSession {
         val session = parse(cookie)
         require(session.isLoggedIn) { "QQ音乐登录态不完整" }
-        context.applicationContext
-            .getSharedPreferences(if (playback) PlaybackPreferencesName else PreferencesName, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KeyCookie, cookie.trim())
-            .apply()
+        persist(context, session, playback)
         if (!playback) {
             revision.value++
             ProviderAccountChanges.changed(MusicSource.QQMusic)
@@ -70,11 +66,23 @@ object QQMusicSessionStore {
         return session
     }
 
+    private fun persist(context: Context, session: QQMusicSession, playback: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(if (playback) PlaybackPreferencesName else PreferencesName, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KeyCookie, session.cookie)
+            .apply()
+    }
+
     @Synchronized
     fun replaceIfCurrent(context: Context, expected: QQMusicSession, refreshed: QQMusicSession): Boolean {
         val slot = listOf(false, true).firstOrNull { read(context, it).cookie == expected.cookie }
             ?: return false
-        write(context, refreshed.cookie, playback = slot)
+        val next = parse(refreshed.cookie)
+        if (!expected.isLoggedIn || !next.isLoggedIn || next.uin != expected.uin || next != refreshed) return false
+        // Token renewal keeps the same account. Bumping its revision here would invalidate
+        // the request which triggered the refresh and erase the confirmed favorite index.
+        persist(context, next, slot)
         return true
     }
 

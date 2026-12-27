@@ -25,30 +25,40 @@ class QQMusicFavoriteClient(
     private val sessionProvider: () -> QQMusicSession,
     private val httpClient: OkHttpClient = com.lladlam.melox.core.network.MeloXHttpClient.shared,
 ) {
-    internal data class SongWriteRef(
-        val songId: Long,
-        val songType: Int,
-    )
+    internal data class SongWriteRef(val songId: Long)
 
-    suspend fun setFavorite(track: MusicTrack, favorite: Boolean) = withContext(Dispatchers.IO) {
+    // The legacy endpoint mutates a playlist even though it uses GET.
+    private val writer by lazy {
+        httpClient.newBuilder().retryOnConnectionFailure(false).followRedirects(false).cache(null).build()
+    }
+
+    suspend fun setFavorite(
+        track: MusicTrack,
+        favorite: Boolean,
+        expectedUin: String? = null,
+        revision: Long = QQMusicSessionStore.accountRevision.value,
+    ) = withContext(Dispatchers.IO) {
         require(track.id.source == MusicSource.QQMusic) { "QQMusicFavoriteClient only accepts QQ Music tracks" }
-        val session = sessionProvider()
-        if (!session.isLoggedIn) throw IOException("请先登录 QQ音乐账号")
+        val uin = expectedUin ?: sessionProvider().uin
+        fun currentSession(): QQMusicSession {
+            val session = sessionProvider()
+            if (!session.isLoggedIn) throw IOException("请先登录 QQ音乐账号")
+            if (session.uin != uin || revision != QQMusicSessionStore.accountRevision.value) {
+                throw IOException("QQ 音乐账号已变更，请重试")
+            }
+            return session
+        }
+        val session = currentSession()
 
         val songMid = track.id.value
         val metadata = track.providerMetadata as? com.lladlam.melox.core.music.model.ProviderTrackMetadata.QQMusic
         val song = metadata?.takeIf { it.songMid == songMid }?.numericSongId
-            ?.takeIf { it > 0L }?.let { SongWriteRef(it, 0) }
+            ?.takeIf { it > 0L }?.let(::SongWriteRef)
             ?: resolveWriteRef(songMid, session)
-        fun checkSession() {
-            if (sessionProvider() != session) throw IOException("QQ 音乐账号已变更，请重试")
-        }
         fun write(web: Boolean) {
-            checkSession()
-            val data = postMusicu(session, "music.musicasset.PlaylistDetailWrite",
+            val data = postMusicu(currentSession(), "music.musicasset.PlaylistDetailWrite",
                 qqFavoriteWriteMethod(favorite), buildWriteParam(song), web)
-            val result = findInt(data, "retCode", "retcode", "code") ?: 0
-            if (result != 0) throw Rejected(result)
+            checkWriteStatus(data)
         }
         // Only retry a definite rejection. A timeout may have happened after the write.
         try {
@@ -57,18 +67,21 @@ class QQMusicFavoriteClient(
             if (failure.code == 80105) {
                 try {
                     write(true)
+                    currentSession()
                     return@withContext
                 } catch (_: Rejected) {
                     // Older accounts can still use the legacy endpoint.
                 }
             }
-            checkSession()
+            val latest = currentSession()
             try {
-                legacySetFavorite(session, songMid, song, favorite)
+                legacySetFavorite(latest, songMid, song, favorite)
             } catch (e: IOException) {
                 throw IOException("QQ 音乐未确认收藏状态（${failure.code}），请刷新收藏或重新登录后重试", e)
             }
         }
+        currentSession()
+        Unit
     }
 
     private class Rejected(val code: Int) : IOException("QQ 音乐请求被拒绝（$code）")
@@ -118,11 +131,8 @@ class QQMusicFavoriteClient(
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
             val root = runCatching { JSONObject(response.body.string()) }.getOrNull() ?: return null
-            val item = root.optJSONArray("data")?.optJSONObject(0) ?: return null
-            val id = firstLong(item, "id", "songid", "songId")
-            if (id <= 0L) return null
-            val type = firstInt(item, "type", "songtype", "songType") ?: 0
-            return SongWriteRef(id, type)
+            val tracks = root.optJSONArray("data") ?: return null
+            return matchingTrack(tracks, songMid)
         }
     }
 
@@ -140,14 +150,18 @@ class QQMusicFavoriteClient(
 
     internal fun parseWriteRef(data: JSONObject, expectedMid: String): SongWriteRef? {
         val tracks = findArray(data, "tracks", "track_list", "songlist") ?: return null
+        return matchingTrack(tracks, expectedMid)
+    }
+
+    private fun matchingTrack(tracks: JSONArray, expectedMid: String): SongWriteRef? {
         for (index in 0 until tracks.length()) {
             val item = tracks.optJSONObject(index) ?: continue
             val mid = firstString(item, "mid", "songmid", "songMid")
+            // Some single-track replies omit mid. A multi-row reply must positively match.
+            if (mid.isBlank() && tracks.length() > 1) continue
             if (mid.isNotBlank() && mid != expectedMid) continue
             val id = firstLong(item, "id", "songid", "songId")
-            if (id <= 0L) continue
-            val type = firstInt(item, "type", "songtype", "songType") ?: 0
-            return SongWriteRef(id, type)
+            if (id > 0L) return SongWriteRef(id)
         }
         return null
     }
@@ -196,19 +210,40 @@ class QQMusicFavoriteClient(
             .post(payloadStr.toRequestBody(JsonMediaType))
             .build()
 
-        httpClient.newCall(request).execute().use { response ->
+        val client = if (module == "music.musicasset.PlaylistDetailWrite") writer else httpClient
+        client.newCall(request).execute().use { response ->
             val body = response.body.string()
             if (!response.isSuccessful) throw IOException("QQ音乐账号写入请求失败：HTTP ${response.code}")
             if (body.isBlank()) throw IOException("QQ音乐账号写入返回空响应")
             val root = runCatching { JSONObject(body) }
                 .getOrElse { throw IOException("QQ音乐账号写入返回无法解析的数据", it) }
-            val outer = root.optInt("code", 0)
-            if (outer != 0) throw Rejected(outer)
+            checkEnvelope(root, required = false)
             val req = root.optJSONObject("req_0") ?: throw IOException("QQ 音乐未确认请求")
-            val code = req.optInt("code", Int.MIN_VALUE)
-            if (code == Int.MIN_VALUE) throw IOException("QQ 音乐响应缺少状态")
+            checkEnvelope(req, required = true)
+            return req.optJSONObject("data") ?: throw IOException("QQ 音乐响应缺少结果，请刷新收藏确认")
+        }
+    }
+
+    private fun checkEnvelope(obj: JSONObject, required: Boolean) {
+        if (required && !obj.has("code")) throw IOException("QQ 音乐响应缺少状态")
+        for (key in statusKeys) {
+            if (!obj.has(key)) continue
+            val code = obj.opt(key)?.toString()?.trim()?.toIntOrNull()
+                ?: throw IOException("QQ 音乐响应状态无效，请刷新收藏确认")
+            // The credential interceptor already handled explicit login rejection.
+            if (code == 1000 || code == 2001) throw IOException("请重新登录 QQ 音乐后再收藏")
             if (code != 0) throw Rejected(code)
-            return req.optJSONObject("data") ?: JSONObject()
+        }
+    }
+
+    // A successful envelope can still contain a per-song rejection.
+    private fun checkWriteStatus(value: Any?) {
+        when (value) {
+            is JSONObject -> {
+                checkEnvelope(value, required = false)
+                value.keys().forEach { checkWriteStatus(value.opt(it)) }
+            }
+            is JSONArray -> for (i in 0 until value.length()) checkWriteStatus(value.opt(i))
         }
     }
 
@@ -262,15 +297,14 @@ class QQMusicFavoriteClient(
             .header("Cookie", session.cookie)
             .get()
             .build()
-        httpClient.newCall(request).execute().use { response ->
+        writer.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("QQ音乐 Web 收藏请求失败：HTTP ${response.code}")
             val body = response.body.string().trim()
             if (body.isBlank()) throw IOException("QQ音乐 Web 收藏返回空响应")
             val json = runCatching { JSONObject(stripJsonp(body)) }
                 .getOrElse { throw IOException("QQ音乐 Web 收藏响应无法解析", it) }
-            val code = listOfNotNull(firstInt(json, "code"), firstInt(json, "retcode", "retCode"))
-                .let { codes -> codes.firstOrNull { it != 0 } ?: codes.firstOrNull() ?: -1 }
-            if (code != 0) throw IOException(json.optString("msg").ifBlank { "QQ音乐 Web 收藏错误码 $code" })
+            if (statusKeys.none(json::has)) throw IOException("QQ 音乐未确认收藏结果")
+            checkWriteStatus(json)
         }
     }
 
@@ -298,22 +332,6 @@ class QQMusicFavoriteClient(
         else -> null
     }
 
-    private fun findInt(value: Any?, vararg keys: String): Int? {
-        return when (value) {
-            is JSONObject -> {
-                for (key in keys) {
-                    when (val raw = value.opt(key)) {
-                        is Number -> return raw.toInt()
-                        is String -> raw.toIntOrNull()?.let { return it }
-                    }
-                }
-                value.keys().asSequence().mapNotNull { key -> findInt(value.opt(key), *keys) }.firstOrNull()
-            }
-            is JSONArray -> (0 until value.length()).asSequence().mapNotNull { index -> findInt(value.opt(index), *keys) }.firstOrNull()
-            else -> null
-        }
-    }
-
     private fun firstString(value: JSONObject, vararg keys: String): String =
         keys.asSequence().map(value::optString).firstOrNull(String::isNotBlank).orEmpty()
 
@@ -326,16 +344,8 @@ class QQMusicFavoriteClient(
             }
         }.firstOrNull() ?: -1L
 
-    private fun firstInt(value: JSONObject, vararg keys: String): Int? =
-        keys.asSequence().mapNotNull { key ->
-            when (val raw = value.opt(key)) {
-                is Number -> raw.toInt()
-                is String -> raw.toIntOrNull()
-                else -> null
-            }
-        }.firstOrNull()
-
     private companion object {
+        val statusKeys = listOf("code", "retCode", "retcode")
         const val AndroidClientType = 11
         const val AndroidClientVersion = 14_090_008
         val JsonMediaType = "application/json; charset=utf-8".toMediaType()

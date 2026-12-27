@@ -30,15 +30,15 @@ internal object MiPlaySession {
     private val routes = androidx.compose.runtime.mutableStateMapOf<String, MiPlayDevice>()
     private val levels = androidx.compose.runtime.mutableStateMapOf<String, Float>()
     val outputs get() = routes.values.sortedBy { it.id }
-    val device get() = outputs.firstOrNull()
-    val label get() = if (routes.size > 1) "妙播 · ${routes.size} 台" else device?.name
+    fun isConnected(id: String) = id in routes
+    val label get() = if (routes.size > 1) "妙播 · ${routes.size} 台" else routes.values.firstOrNull()?.name
     fun level(id: String) = levels[id]
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
     val volume get() = levels.values.takeIf { it.isNotEmpty() }?.average()?.toFloat()
-    val active: Boolean get() = device != null
+    val active: Boolean get() = routes.isNotEmpty()
     private var transport: MiPlayTransport? = null
     private val roster = MiPlayRoster()
     private var scanning = false
@@ -54,6 +54,7 @@ internal object MiPlaySession {
         if (roster.expire(now)) devices = roster.devices
         emptyResult = false
         client.scan(true)
+        routes.keys.forEach(client::queryVolume)
         discovery = scope.launch {
             client.requestDevices()
             var tick = 0
@@ -76,9 +77,11 @@ internal object MiPlaySession {
     }
 
     fun refresh(context: Context) {
-        if (!scanning || busy || active) return
-        if (ready && error == null) discover(refresh = true)
-        else if (error != null || transport == null) setPanelVisible(context, true)
+        if (!scanning || busy) return
+        if (ready && (active || error == null)) {
+            error = null
+            discover(refresh = true)
+        } else if (error != null || transport == null) setPanelVisible(context, true)
     }
     private var handshake: MiPlayHandshake? = null
     var connectingId by mutableStateOf<String?>(null)
@@ -87,7 +90,7 @@ internal object MiPlaySession {
         private set
     private var initTimeout: Job? = null
     private var volumeJob: Job? = null
-    private val pending = linkedMapOf<String, Float>()
+    private val volumeQueue = MiPlayVolumeQueue()
     private val disconnects = mutableMapOf<String, Job>()
 
     fun setPanelVisible(context: Context, visible: Boolean) {
@@ -155,7 +158,8 @@ internal object MiPlaySession {
             }
         }
         override fun onVolume(id: String?, value: Double) {
-            if (id != null && routes.containsKey(id) && id !in pending && value.isFinite()) levels[id] = (value / 100).toFloat().coerceIn(0f, 1f)
+            if (id == null || id !in routes) return
+            volumeQueue.report(id, value)?.let { levels[id] = it / 100f }
         }
         override fun onError(message: String) {
             initTimeout?.cancel()
@@ -233,38 +237,34 @@ internal object MiPlaySession {
 
     fun disconnect() {
         cancelConnection()
-        releaseRoute()
-    }
-
-    private fun releaseRoute() {
         routes.keys.toList().forEach { remove(it) }
-        volumeJob?.cancel()
-        pending.clear()
     }
 
     fun remove(id: String, notify: Boolean = true) {
         disconnects.remove(id)?.cancel()
         if (routes.remove(id) == null) return
         levels.remove(id)
-        pending.remove(id)
+        volumeQueue.remove(id)
+        if (!volumeQueue.hasWork) volumeJob?.cancel()
         if (notify) transport?.stop(id)
     }
 
     fun changeVolume(value: Float) = changeVolume(null, value)
 
     fun changeVolume(id: String?, value: Float) {
-        if (!active || !value.isFinite()) return
-        for (target in miPlayVolumeTargets(routes.keys, id)) {
-            val next = value.coerceIn(0f, 1f)
-            levels[target] = next
-            pending[target] = next
-        }
+        val client = transport ?: return
+        val targets = miPlayVolumeTargets(routes.keys, id)
+        val percent = volumeQueue.set(targets, value) ?: return
+        targets.forEach { levels[it] = percent / 100f }
         if (volumeJob?.isActive == true) return
         volumeJob = scope.launch {
-            while (pending.isNotEmpty()) {
-                val batch = pending.toMap()
-                pending.clear()
-                for ((target, next) in batch) if (target in routes) transport?.volume(target, next.toDouble() * 100)
+            while (client === transport && volumeQueue.hasWork) {
+                volumeQueue.tick(
+                    now = SystemClock.elapsedRealtime(),
+                    send = client::volume,
+                    query = client::queryVolume,
+                    unconfirmed = { levels.remove(it) },
+                )
                 delay(100)
             }
         }
