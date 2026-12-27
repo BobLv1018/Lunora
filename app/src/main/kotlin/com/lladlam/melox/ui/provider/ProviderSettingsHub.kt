@@ -308,6 +308,7 @@ fun ProviderSettingsHub(
                             source = source,
                             selected = activeLxSourceId == null && source == selectedSourceId.builtIn,
                             accountState = accountManager.state(source),
+                            badge = com.lladlam.melox.ui.account.serviceMembership(source, loginRevision),
                             onClick = {
                                 // 音源切换登录拦截：任何音源（除本地）未登录都先弹确认框
                                 // 「登录 / 稍后」，登录成功后自动切过去（用户报障：哔哩哔哩、
@@ -726,6 +727,7 @@ private fun ProviderSourceSelectionRow(
     source: MusicSource,
     selected: Boolean,
     accountState: ProviderAccountManager.AccountState,
+    badge: String?,
     onClick: () -> Unit,
 ) {
     Row(
@@ -754,6 +756,7 @@ private fun ProviderSourceSelectionRow(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
             )
         }
+        badge?.let { com.lladlam.melox.ui.account.MembershipBadge(it) }
         Text(
             if (selected) "✓" else "",
             color = com.lladlam.melox.ui.glass.MeloXSystemColors.Red,

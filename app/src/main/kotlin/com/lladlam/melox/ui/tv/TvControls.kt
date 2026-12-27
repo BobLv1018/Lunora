@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -158,13 +159,18 @@ internal fun TvAction(
         else -> colors.onSurface.copy(alpha = .075f)
     }, tween(if (reduced) 0 else 125), label = "tv-highlight")
     // Synchronize polarity with the actual painted frame while moving between rows.
-    val luminance = background.value.compositeOver(colors.surface).luminance()
-    val ink = if (luminance > .18f) Color.Black else Color.White
+    // Paint every frame, recompose the song and its cover only when ink changes.
+    val surface = colors.surface
+    val ink by remember(background, surface) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            if (background.value.compositeOver(surface).luminance() > .18f) Color.Black else Color.White
+        }
+    }
     val shape = RoundedCornerShape(13.dp)
     Row(modifier.tvCursor(cursor).graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }
         .onFocusChanged { focused = it.isFocused }
         .clip(shape)
-        .background(background.value)
+        .drawBehind { drawRect(background.value) }
         .border(if (focused) 1.8.dp else .8.dp,
             if (focused) colors.primary else if (selected) colors.primary.copy(alpha = .6f) else Color.Transparent, shape)
         .clickable(role = Role.Button, onClick = onClick)

@@ -1,5 +1,7 @@
 # Lunora 项目地图
 
+音乐服务列表通过 ServiceMembership 读取已登录平台的账号摘要，网易云使用其账号资料接口。按服务串行读取，缓存按会话和账号变更版本隔离，有效期两分钟。不能从登录状态、普通账号等级或单曲付费标识推断会员。电视端焦点使用稳定的服务标识，不能用包含异步信息的标签当作焦点键。
+
 固定导航由 TabOrder.dockButtonSlots 派生，不改写原排序。DockedChrome 在导航层承载嵌入式个人中心。配色控件参考 [Mochi 颜色选择](https://github.com/feice11/mochi-compose/blob/main/docs/zh_CN/components/color-picker.md) 的交互，以项目已有 Compose、Material Color Utilities 和 AndroidX 实现，未替换清音玻璃。
 
 洛雪脚本的目录操作经 LxCatalogAdapter 识别声明及规范化返回值。ServicePreparation 选择曲库，首页、搜索与刷歌复用同一歌曲映射。无推荐能力的脚本保留同平台曲库后备，不应将后备结果标记为脚本直出。

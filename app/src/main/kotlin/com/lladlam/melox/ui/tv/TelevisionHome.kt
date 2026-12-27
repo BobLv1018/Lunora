@@ -118,7 +118,8 @@ internal fun TelevisionHome(
     var loading by remember(browse) { mutableStateOf(false) }
     val needsShelf = section == TvSection.Home || section == TvSection.Search || section == TvSection.Library || history
     val scope = rememberCoroutineScope()
-    LaunchedEffect(browse, catalogs == null, browse.refresh, browse.page, resumed, historyRevision) {
+    LaunchedEffect(browse, catalogs == null, browse.refresh, browse.page, resumed, historyRevision, player) {
+        if (player) return@LaunchedEffect
         if (!needsShelf || (!history && browse.fresh()) || section == TvSection.Search && query.isBlank()) return@LaunchedEffect
         loading = true
         error = false
@@ -126,6 +127,8 @@ internal fun TelevisionHome(
         val force = browse.force
         try {
             if (script != null && catalogs == null) return@LaunchedEffect
+            // Ignore transient destinations while the remote repeats a key.
+            if (page == 1 && !force) kotlinx.coroutines.delay(if (history) 180L else 90L)
             val result = withTimeoutOrNull(22_000L) {
                 loadTvShelf(context.applicationContext, request, page, force && page == 1)
             }
@@ -442,8 +445,9 @@ internal fun TelevisionHome(
                                     item(key = "account-manager") { TvAction("管理账户与音源", Modifier.fillMaxWidth(), cursor = "account-manager") { MeloXProviderServicesActivity.launch(context) } }
                                     item { TvScanLocal() }
                                     itemsIndexed(MusicProviderSelectionStore.visibleSources()) { _, provider ->
-                                        TvAction(provider.displayName, Modifier.fillMaxWidth(),
-                                            script == null && source.builtIn == provider) {
+                                        val badge = com.lladlam.melox.ui.account.serviceMembership(provider, resumed)
+                                        TvAction(listOfNotNull(provider.displayName, badge).joinToString(" · "), Modifier.fillMaxWidth(),
+                                            script == null && source.builtIn == provider, cursor = provider.storageValue) {
                                             select(provider)
                                             show(TvSection.Home)
                                         }

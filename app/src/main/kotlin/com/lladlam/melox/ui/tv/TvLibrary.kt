@@ -38,6 +38,7 @@ import com.lladlam.melox.playback.PlaybackTrackIdentity
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 
 internal class TvBrowseState {
     val scroll = LazyListState()
@@ -92,10 +93,16 @@ private fun Modifier.tvCell(index: Int, cells: List<FocusRequester>) =
         cells.getOrNull(next)?.tryFocus() == true
     }
 
-internal class TvLetters(private val initials: List<String>) {
-    val options = initials.distinct().sortedBy { if (it == "#") "{" else it }
-    fun positions(letter: String?): List<Int>? =
-        if (letter == null || letter !in options) null else initials.indices.filter { initials[it] == letter }
+internal class TvLetters(initials: List<String>) {
+    private val groups = initials.indices.groupBy { initials[it] }
+    val options = groups.keys.sortedBy { if (it == "#") "{" else it }
+    fun positions(letter: String?): List<Int>? = letter?.let(groups::get)
+}
+
+// Building ICU's Chinese alphabetic index is expensive on TV boxes. Its immutable
+// snapshot can be shared across library pages, independent of the current account.
+private val tvAlphabet by lazy {
+    runCatching { AlphabeticIndex<String>(Locale.CHINA).addLabels(Locale.ENGLISH).buildImmutableIndex() }.getOrNull()
 }
 
 @Composable
@@ -104,12 +111,11 @@ internal fun rememberTvLetters(shelf: TvShelf, active: Boolean): TvLetters? {
     var letters by remember(shelf) { mutableStateOf<TvLetters?>(null) }
     LaunchedEffect(shelf) {
         letters = withContext(Dispatchers.Default) {
-            val names = if (shelf.tracks.isEmpty()) shelf.folders.map { it.title } else shelf.tracks.map { it.title }
-            // The system index understands Chinese phonetic initials without a bundled dictionary.
-            val index = runCatching {
-                AlphabeticIndex<String>(Locale.CHINA).addLabels(Locale.ENGLISH).buildImmutableIndex()
-            }.getOrNull()
-            TvLetters(names.map { title ->
+            val index = tvAlphabet
+            val count = if (shelf.tracks.isEmpty()) shelf.folders.size else shelf.tracks.size
+            TvLetters(List(count) { i ->
+                if (i % 64 == 0) kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val title = if (shelf.tracks.isEmpty()) shelf.folders[i].title else shelf.tracks[i].title
                 val key = title.trimStart()
                 val bucket = index?.getBucket(index.getBucketIndex(key))?.label
                 (bucket ?: key.take(1)).uppercase(Locale.ROOT).takeIf { it.length == 1 && it[0] in 'A'..'Z' } ?: "#"

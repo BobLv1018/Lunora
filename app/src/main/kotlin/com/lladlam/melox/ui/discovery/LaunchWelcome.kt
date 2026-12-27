@@ -98,7 +98,9 @@ private fun saveProfile(context: Context, owner: Owner, profile: WelcomeProfile)
     if (owner.key == null) return
     context.getSharedPreferences("launch_profile", Context.MODE_PRIVATE).edit()
         .putString("owner", owner.key).putString("name", profile.name)
-        .putString("avatar", profile.avatar).apply()
+        .putString("avatar", profile.avatar)
+        .putString("membership", profile.membership)
+        .putLong("membership_saved", System.currentTimeMillis()).apply()
 }
 
 // A successful home refresh supersedes the previous launch snapshot. Verify the
@@ -225,7 +227,10 @@ private suspend fun WelcomeAvatarState.loadProfile(context: Context) {
         val prefs = context.getSharedPreferences("launch_profile", Context.MODE_PRIVATE)
         if (owner.key == null || prefs.getString("owner", null) != owner.key) null else
             prefs.getString("name", null)?.takeIf { it.isNotBlank() }
-                ?.let { WelcomeProfile(it, prefs.getString("avatar", null)) }
+                ?.let { WelcomeProfile(it, prefs.getString("avatar", null),
+                    prefs.getString("membership", null)?.takeIf {
+                        System.currentTimeMillis() - prefs.getLong("membership_saved", 0L) in 0L..120_000L
+                    }) }
     }
     if (profile == null) profile = cached
     if (profile != null || !MeloXSettingsPreferences.boolean(context, "onboarding_completed", false)) return

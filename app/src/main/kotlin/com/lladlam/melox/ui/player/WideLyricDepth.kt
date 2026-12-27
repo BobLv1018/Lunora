@@ -55,8 +55,10 @@ internal fun WideLyricDepth(
             } else {
                 val step = (depth.value * 1.2f).coerceIn(.65f, 2.2f).dp.toPx()
                 layer.record { this@drawWithContent.drawContent() }
-                layer.alpha = .125f
+                val cross = tvFallback && quality != MeloXLyricsRenderingQuality.High
+                layer.alpha = if (cross) .21f else .125f
                 for (y in -1..1) for (x in -1..1) {
+                    if (cross && x != 0 && y != 0) continue
                     translate(x * step, y * step) { drawLayer(layer) }
                 }
             }

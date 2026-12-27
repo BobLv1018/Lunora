@@ -336,6 +336,10 @@ fun ProviderServicesScreen(
         return
     }
 
+    val badges = mutableMapOf<MusicSource, String?>()
+    MusicProviderSelectionStore.visibleSources().forEach { provider ->
+        badges[provider] = com.lladlam.melox.ui.account.serviceMembership(provider, loginRevision)
+    }
     val currentAccount = remember(loginRevision, currentSource) {
         accountManager.state(currentSource)
     }
@@ -367,13 +371,17 @@ fun ProviderServicesScreen(
         val builtInSources = MusicProviderSelectionStore.visibleSources()
         MeloXIosGroupedList(surfaceColor = MaterialTheme.colorScheme.surface) {
             builtInSources.forEachIndexed { index, source ->
-                val account = accountManager.state(source)
+                val account = remember(loginRevision, source) { accountManager.state(source) }
                 MeloXIosListRow(
                     title = source.displayName,
                     leading = { MusicServiceIcon(source) },
-                    trailing = if (activeLxSourceId == null && source == selectedId.builtIn) {
-                        { MeloXSymbolIcon(MeloXSymbol.Check, Modifier.size(21.dp), MeloXSystemColors.Red) }
-                    } else null,
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            badges[source]?.let { com.lladlam.melox.ui.account.MembershipBadge(it) }
+                            if (activeLxSourceId == null && source == selectedId.builtIn)
+                                MeloXSymbolIcon(MeloXSymbol.Check, Modifier.size(21.dp), MeloXSystemColors.Red)
+                        }
+                    },
                     onClick = {
                         // 音源切换登录拦截：任何音源（除本地）未登录都先弹确认框
                         // 「登录 / 稍后」，登录成功后自动切过去（用户报障：哔哩哔哩、
@@ -474,6 +482,7 @@ fun ProviderServicesScreen(
                     else -> stringResource(R.string.provider_logged_out_tap)
                 },
                 leading = { MusicServiceIcon(currentSource) },
+                trailing = { badges[currentSource]?.let { com.lladlam.melox.ui.account.MembershipBadge(it) } },
                 onClick = if (currentAccount.loggedIn) null else {
                     {
                         when (currentSource) {

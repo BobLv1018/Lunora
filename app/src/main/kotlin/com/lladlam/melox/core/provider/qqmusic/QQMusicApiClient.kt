@@ -50,9 +50,18 @@ data class QQMusicAccountProfile(
 )
 
 internal fun qqHasMembership(record: JSONObject): Boolean {
-    val flags = record.optJSONObject("vip") ?: record
-    for (key in listOf("is_vip", "isvip", "isVip", "vip")) {
-        if (flags.has(key)) return flags.optBoolean(key, false) || flags.optInt(key, 0) == 1
+    // Respect an explicit negative status before considering fallback containers.
+    for (container in listOf("vip", "vipInfo", "vip_info", "vipinfo", "")) {
+        val flags = if (container.isEmpty()) record else record.optJSONObject(container) ?: continue
+        for (key in listOf("is_vip", "isvip", "isVip", "isVIP", "isGreenVip", "is_green_vip", "vip")) {
+            val value = flags.opt(key)
+            if (value is String || value is Boolean || value is Number) {
+                when (value.toString().trim().lowercase()) {
+                    "true", "1" -> return true
+                    "false", "0" -> return false
+                }
+            }
+        }
     }
     return false
 }

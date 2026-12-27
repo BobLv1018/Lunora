@@ -194,7 +194,7 @@ internal fun TvStudioArtwork(
         LanyinMotionTier.Mid -> 1440
         LanyinMotionTier.High -> 2048
     }
-    val still = MeloXSettingsRuntime.reduceMotion
+    val still = MeloXSettingsRuntime.reduceMotion || tier == LanyinMotionTier.Low
     val spread = maxOf(height, width * .55f)
     val px = with(androidx.compose.ui.platform.LocalDensity.current) {
         (ceil(spread.toPx() / 64f).toInt() * 64).coerceIn(256, limit)
