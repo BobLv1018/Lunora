@@ -4056,10 +4056,16 @@ private fun TabPlayerSettings(context: android.content.Context) {
 private fun DockTabSettings(context: android.content.Context, source: MusicSource) {
     val count = MeloXSettingsRuntime.activeDockCount
     val available = availableRootTabs(source, true).map { it.name }.toSet()
-    val tabs = if (count == 0) MeloXSettingsRuntime.activeDockTabs
-        else availableDockTabs(MeloXSettingsRuntime.activeDockTabs, available, count)
+    val mine = MeloXSettingsRuntime.dockMineVisible
+    val stored = MeloXSettingsRuntime.activeDockTabs
+    val tabs = if (count == 0 && stored.size <= DOCK_TAB_LIMIT && mine) stored
+        else availableDockTabs(stored, available, count, mine)
     fun save(order: List<String>, reset: Boolean = false) {
-        MeloXSettingsPreferences.setString(context, MeloXSettingsRuntime.bottomTabStyle.tabsKey, order.joinToString(","))
+        val saved = if (mine || reset) order else order.toMutableList().apply {
+            val old = stored.indexOf("Mine")
+            add(if (old < 0 || old == stored.lastIndex) size else old.coerceAtMost(size), "Mine")
+        }
+        MeloXSettingsPreferences.setString(context, MeloXSettingsRuntime.bottomTabStyle.tabsKey, saved.joinToString(","))
         if (count != 0) MeloXSettingsPreferences.setInt(context, MeloXSettingsRuntime.bottomTabStyle.countKey, if (reset) 0 else order.size)
     }
     @Composable fun label(id: String) = if (id == "Mine") "我的" else AppTab.valueOf(id).tabLabel()
@@ -4082,13 +4088,13 @@ private fun DockTabSettings(context: android.content.Context, source: MusicSourc
             }
         }
     }
-    val shown = dockButtonSlots(availableDockTabs(tabs, available, count),
+    val shown = dockButtonSlots(availableDockTabs(tabs, available, count, mine),
         MeloXSettingsRuntime.dockMineVisible, MeloXSettingsRuntime.dockMoreVisible)
     val visibleLabels = shown.map { if (it == "More") "更多" else label(it) }
-    Text("实际显示  ${visibleLabels.joinToString(" · ")}\n在「页面与标签栏 → 我的」中分别开关「我的」和「更多」。最多显示六项，隐藏「更多」时保留设置入口。", fontSize = 13.sp,
+    Text("实际显示  ${visibleLabels.joinToString(" · ")}\n在「页面与标签栏 → 我的」中分别开关「我的」和「更多」。最多 6 个标签，显示「我的」时计入数量。「更多」为额外按钮，不占名额。", fontSize = 13.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(10.dp))
     SettingsGlassGroup {
-        (dockOptions - tabs.toSet()).forEachIndexed { i, name ->
+        (dockOptions - tabs.toSet() - "Mine").forEachIndexed { i, name ->
             val canAdd = tabs.size < DOCK_TAB_LIMIT && (count == 0 || name == "Search" || name in available)
             MeloXIosListRow(title = label(name), showTopSeparator = i > 0,
                 trailing = { Text("添加", color = MaterialTheme.colorScheme.primary.copy(alpha = if (canAdd) 1f else .32f)) },
@@ -4114,7 +4120,7 @@ private fun TabBottomSettings(context: android.content.Context, source: MusicSou
         )
         val limit = if (docked) DOCK_TAB_LIMIT else CAPSULE_TAB_LIMIT
         MeloXSettingsDropdown(
-            title = "主页标签显示数量",
+            title = if (docked) "主页标签数量（不含更多）" else "主页标签显示数量",
             selected = if (docked) MeloXSettingsRuntime.activeDockCount else MeloXSettingsRuntime.capsuleTabCount,
             items = listOf(0 to "自动") + (2..limit).map { it to "$it 个" },
             onSelected = { MeloXSettingsPreferences.setInt(context, MeloXSettingsRuntime.bottomTabStyle.countKey, it) },
@@ -4218,7 +4224,7 @@ private fun TabMineSettings(context: android.content.Context, source: MusicSourc
     if (MeloXSettingsRuntime.bottomTabStyle.isDock) {
         val tabs = availableRootTabs(source, true)
         val pinned = availableDockTabs(MeloXSettingsRuntime.activeDockTabs, tabs.map { it.name }.toSet(),
-            MeloXSettingsRuntime.activeDockCount)
+            MeloXSettingsRuntime.activeDockCount, MeloXSettingsRuntime.dockMineVisible)
         val slots = dockButtonSlots(pinned, MeloXSettingsRuntime.dockMineVisible, MeloXSettingsRuntime.dockMoreVisible)
         val unpinned = com.lladlam.melox.ui.player.dockDestinations(tabs, slots)
         val hidden = MeloXSettingsRuntime.dockMoreHidden

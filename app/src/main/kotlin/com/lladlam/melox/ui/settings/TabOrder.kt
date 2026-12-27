@@ -39,21 +39,34 @@ internal fun hiddenDockTabs(stored: String): Set<String> =
 
 // Mine is the account entry, including on services with very few tabs.
 internal fun normalizedDockTabs(stored: String, defaults: List<String> = defaultDockTabs): List<String> {
-    val tabs = stored.split(',').filter { it in dockOptions }.distinct().take(DOCK_TAB_LIMIT)
+    val parsed = stored.split(',').filter { it in dockOptions }.distinct()
+    // Six normal destinations plus the saved position of a disabled account button.
+    val tabs = parsed.take(if ("Mine" in parsed) DOCK_TAB_LIMIT + 1 else DOCK_TAB_LIMIT)
     if (tabs.none { it != "Mine" }) return defaults
     return if ("Mine" in tabs) tabs else tabs.take(DOCK_TAB_LIMIT - 1) + "Mine"
 }
 
-internal fun availableDockTabs(order: List<String>, available: Set<String>, count: Int = 0): List<String> {
+internal fun availableDockTabs(order: List<String>, available: Set<String>, count: Int = 0,
+    showMine: Boolean = true): List<String> {
     val visible = order.filter { it == "Mine" || it == "Search" || it in available }
-    if (count in 2..DOCK_TAB_LIMIT) {
+    if (!showMine) {
+        val pages = visible.filterNot { it == "Mine" }.distinct().toMutableList()
+        val target = if (count in 2..DOCK_TAB_LIMIT) count else pages.size.coerceIn(2, DOCK_TAB_LIMIT)
+        for (id in listOf("Home", "Swipe", "Library", "History", "Search") + defaultTabOrder) {
+            if (pages.size >= target) break
+            if (id !in pages && (id == "Search" || id in available)) pages.add(id)
+        }
+        return pages.take(target)
+    }
+    if (count in 2..DOCK_TAB_LIMIT || visible.size > DOCK_TAB_LIMIT) {
+        val target = if (count in 2..DOCK_TAB_LIMIT) count else DOCK_TAB_LIMIT
         val pages = visible.filterNot { it == "Mine" }.toMutableList()
         val candidates = listOf("Home", "Swipe", "Library", "History", "Search") + defaultTabOrder
         for (id in candidates) {
-            if (pages.size >= count - 1) break
+            if (pages.size >= target - 1) break
             if (id !in pages && (id == "Search" || id in available)) pages.add(id)
         }
-        val result = pages.take(count - 1).toMutableList()
+        val result = pages.take(target - 1).toMutableList()
         // Keep a trailing Mine trailing when increasing the count.
         val mineIndex = visible.indexOf("Mine").takeIf { it >= 0 && it < visible.lastIndex }
         result.add(mineIndex?.coerceAtMost(result.size) ?: result.size, "Mine")
@@ -67,7 +80,7 @@ internal fun availableDockTabs(order: List<String>, available: Set<String>, coun
 internal fun dockButtonSlots(pages: List<String>, mine: Boolean, more: Boolean, limit: Int = DOCK_TAB_LIMIT): List<String> {
     val result = pages.filterNot { it == "Mine" || it == "More" }.distinct().toMutableList()
     if (result.isEmpty()) result += "Home"
-    val capacity = (limit - (if (mine) 1 else 0) - (if (more) 1 else 0)).coerceAtLeast(1)
+    val capacity = (limit - (if (mine) 1 else 0)).coerceAtLeast(1)
     while (result.size > capacity) result.removeAt(result.lastIndex)
     if (!more && "Settings" !in result) {
         // Swap only the last visible destination. The stored order survives toggling More.

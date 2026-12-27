@@ -28,11 +28,24 @@ class DockAndPaletteTest {
             val shown = dockButtonSlots(pages,mine,more)
             assertEquals(mine, "Mine" in shown)
             assertEquals(more, "More" in shown)
-            assertTrue(shown.size <= 6)
+            assertTrue(shown.count { it != "More" } <= 6)
             assertTrue("Settings" in shown || "More" in shown)
             assertEquals(shown.distinct(), shown)
         }
         assertEquals(listOf("Home","Settings"), dockButtonSlots(listOf("Home","Mine"),false,false))
+    }
+
+    @Test fun moreIsAlwaysAnExtraSlot() {
+        val order = normalizedDockTabs("Home,Library,History,Downloads,Explore,Search,Mine")
+        for (n in 2..6) for (mine in listOf(false, true)) {
+            val pages = availableDockTabs(order, defaultTabOrder.toSet(), n, mine)
+            val slots = dockButtonSlots(pages, mine, true)
+            assertEquals(n + 1, slots.size)
+            assertEquals(pages, slots.dropLast(1))
+            assertEquals("More", slots.last())
+            assertEquals(mine, "Mine" in slots)
+        }
+        assertTrue(navigationHasSearch(true, false, AppTab.entries, order, 6, mine = false, more = true))
     }
 
     @Test fun fullDockReservesSettingsWithoutASeventhButton() {

@@ -22,7 +22,7 @@ internal fun navigationHasSearch(docked: Boolean, rail: Boolean, available: List
     order: List<String>, count: Int, mine: Boolean = true, more: Boolean = false): Boolean {
     if (!docked || rail) return true
     val pages = com.lladlam.melox.ui.settings.availableDockTabs(
-        order, available.mapTo(mutableSetOf()) { it.name }, count,
+        order, available.mapTo(mutableSetOf()) { it.name }, count, mine,
     )
     return AppTab.Search.name in com.lladlam.melox.ui.settings.dockButtonSlots(pages, mine, more)
 }

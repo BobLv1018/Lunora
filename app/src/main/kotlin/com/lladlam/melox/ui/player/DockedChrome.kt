@@ -198,7 +198,7 @@ internal fun DockedChrome(
     val cloud = MeloXSettingsRuntime.bottomTabStyle == BottomTabStyle.Cloud
     val heart = LocalHeartTab.current
     val pinned = remember(order, tabs, count, showMine, showMore) {
-        dockButtonSlots(availableDockTabs(order, tabs.map { it.name }.toSet(), count), showMine, showMore)
+        dockButtonSlots(availableDockTabs(order, tabs.map { it.name }.toSet(), count, showMine), showMine, showMore)
     }
     val hidden = MeloXSettingsRuntime.dockMoreHidden
     val more = if (MeloXSettingsRuntime.dockMoreVisible) remember(tabs, pinned, hidden) {

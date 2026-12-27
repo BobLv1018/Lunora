@@ -1,5 +1,7 @@
 # Lunora 项目地图
 
+贴底导航的 DOCK_TAB_LIMIT 仅统计标签。「我的」按可见状态计入，「更多」不计入。隐藏「我的」时仍保存其原始位置，配置可包含六个页面和一个隐藏的位置。搜索入口、设置预览与实际底栏使用相同派生规则。
+
 音乐服务列表通过 ServiceMembership 读取已登录平台的账号摘要，网易云使用其账号资料接口。按服务串行读取，缓存按会话和账号变更版本隔离，有效期两分钟。不能从登录状态、普通账号等级或单曲付费标识推断会员。电视端焦点使用稳定的服务标识，不能用包含异步信息的标签当作焦点键。
 
 固定导航由 TabOrder.dockButtonSlots 派生，不改写原排序。DockedChrome 在导航层承载嵌入式个人中心。配色控件参考 [Mochi 颜色选择](https://github.com/feice11/mochi-compose/blob/main/docs/zh_CN/components/color-picker.md) 的交互，以项目已有 Compose、Material Color Utilities 和 AndroidX 实现，未替换清音玻璃。
