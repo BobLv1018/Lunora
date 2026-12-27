@@ -1,5 +1,10 @@
 # Lunora
 
+### Android 公开预览版
+
+[公开源码与下载](https://github.com/BobLv1018/Lunora-Android)单独维护。私有开发仓库继续走原同步流程。不要把私有分支、历史、工作目录或日常安装包推到公开仓库。公开版以独立目录、独立构建和公开版说明为准，使用 Google Material Icons Round，排除私有服务参数、受限 PV 及原字体。
+
+
 Lunora 包含 Android 音乐播放器和 [Windows 桌面版](windows/README.md)。两端分别构建，各自保留本地曲库。
 
 ## Windows 桌面版 0.3.1

@@ -24,7 +24,17 @@ data class SearchSong(
     val bestQuality: AudioQualityTier? = null,
     val bestBitrate: Int? = null,
     val playlistMemberId: String? = null,
+    val vipOnly: Boolean = providerTrack?.vipOnly == true,
 ) {
     val playbackUrl: String
         get() = "https://music.163.com/song/media/outer/url?id=$id"
+}
+
+// Download-only fees, album purchases and the listener's own status are separate.
+internal fun neteaseVipTrack(song: org.json.JSONObject): Boolean =
+    song.optInt("fee", song.optJSONObject("privilege")?.optInt("fee", -1) ?: -1) == 1
+
+internal fun qqVipTrack(song: org.json.JSONObject): Boolean {
+    val pay = song.optJSONObject("pay") ?: song
+    return pay.optInt("pay_play", pay.optInt("payplay", pay.optInt("payPlay", 0))) == 1
 }

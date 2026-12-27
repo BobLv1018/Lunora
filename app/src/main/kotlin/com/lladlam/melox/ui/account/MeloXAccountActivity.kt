@@ -25,6 +25,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.lladlam.melox.core.music.model.MusicSource
+import com.lladlam.melox.core.music.provider.ProviderAccountChanges
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -126,33 +129,43 @@ internal fun AccountHomeScreen(userId: Long, onBack: () -> Unit, embedded: Boole
     // records of the period the user actually selected.
     var rankGeneration by remember(userId) { mutableStateOf(0) }
 
-    suspend fun loadRank(requested: MeloXUserPlayRecordPeriod) {
+    suspend fun loadRank(requested: MeloXUserPlayRecordPeriod, clearError: Boolean = true) {
         val generation = rankGeneration + 1
         rankGeneration = generation
         period = requested
         loading = true
-        error = null
+        if (clearError) error = null
         runCatching { social.userPlayRecords(userId, requested) }
-            .onSuccess { if (generation == rankGeneration) records = it }
+            .onSuccess { if (generation == rankGeneration) records = it.distinctBy { row -> row.song.id } }
             .onUiFailure { if (generation == rankGeneration) error = it.message ?: uiResources.getString(R.string.player_rank_failed) }
         if (generation == rankGeneration) loading = false
     }
 
+    var refreshing by remember(userId) { mutableStateOf(false) }
     suspend fun refresh() {
+        if (refreshing) return
+        refreshing = true
         loading = true
         error = null
-        runCatching {
-            details.userDetail(userId) to withContext(Dispatchers.IO) { library.userPlaylistsBlocking(userId) }
-        }.onSuccess { (loadedProfile, loadedPlaylists) ->
-            profile = loadedProfile
-            playlists = loadedPlaylists
-            val generation = rankGeneration + 1
-            rankGeneration = generation
-            runCatching { social.userPlayRecords(userId, period) }
-                .onSuccess { if (generation == rankGeneration) records = it }
-                .onUiFailure { if (generation == rankGeneration) error = it.message ?: uiResources.getString(R.string.player_rank_failed) }
-        }.onUiFailure { error = it.message ?: uiResources.getString(R.string.account_profile_failed) }
-        loading = false
+        try {
+            runCatching { details.userDetail(userId) }
+                .onSuccess { profile = it }
+                .onUiFailure { error = it.message ?: uiResources.getString(R.string.account_profile_failed) }
+            if (profile != null) {
+                // Do not withhold the identity card or rankings if the playlist endpoint fails.
+                kotlinx.coroutines.coroutineScope {
+                    launch {
+                        runCatching { withContext(Dispatchers.IO) { library.userPlaylistsBlocking(userId) } }
+                            .onSuccess { playlists = it.distinctBy { list -> list.id } }
+                            .onUiFailure { error = it.message ?: uiResources.getString(R.string.account_profile_failed) }
+                    }
+                    loadRank(period, clearError = false)
+                }
+            }
+        } finally {
+            refreshing = false
+            loading = false
+        }
     }
 
     LaunchedEffect(userId) { if (profile == null) refresh() }
@@ -248,7 +261,15 @@ private fun AccountHero(profile: MeloXAccountDetail, playlistCount: Int) {
             )
             Text(profile.nickname, fontSize = 25.sp, lineHeight = 33.sp, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            if (profile.vipType > 0) MembershipBadge("网易云 VIP")
+            val app = LocalContext.current.applicationContext
+            val epochs by ProviderAccountChanges.epochs.collectAsState()
+            val epoch = epochs[MusicSource.Netease] ?: 0L
+            val self = remember(app, epoch, profile.userId) {
+                NeteaseSessionStore.historyOwner(app)?.first == profile.userId.toString()
+            }
+            val profileBadge = "网易云 VIP".takeIf { profile.vipType > 0 }
+            val badge = if (self) serviceMembership(MusicSource.Netease, fallback = profileBadge) else profileBadge
+            badge?.let { MembershipBadge(it) }
             profile.signature?.takeIf(String::isNotBlank)?.let {
                 Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }

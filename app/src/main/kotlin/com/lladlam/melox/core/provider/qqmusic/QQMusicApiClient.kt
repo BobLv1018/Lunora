@@ -49,22 +49,8 @@ data class QQMusicAccountProfile(
     val vip: Boolean = false,
 )
 
-internal fun qqHasMembership(record: JSONObject): Boolean {
-    // Respect an explicit negative status before considering fallback containers.
-    for (container in listOf("vip", "vipInfo", "vip_info", "vipinfo", "")) {
-        val flags = if (container.isEmpty()) record else record.optJSONObject(container) ?: continue
-        for (key in listOf("is_vip", "isvip", "isVip", "isVIP", "isGreenVip", "is_green_vip", "vip")) {
-            val value = flags.opt(key)
-            if (value is String || value is Boolean || value is Number) {
-                when (value.toString().trim().lowercase()) {
-                    "true", "1" -> return true
-                    "false", "0" -> return false
-                }
-            }
-        }
-    }
-    return false
-}
+internal fun qqHasMembership(record: JSONObject): Boolean =
+    com.lladlam.melox.core.account.qqProfileMembership(record) == true
 
 /**
  * Direct Android implementation of QQ Music request shapes. The phone talks to
@@ -125,7 +111,8 @@ class QQMusicApiClient(
                     uin = session.uin,
                     nickname = nickname,
                     avatarUrl = avatar,
-                    vip = qqHasMembership(data) || (creator != null && qqHasMembership(creator)),
+                    vip = com.lladlam.melox.core.account.qqProfileMembership(data)
+                        ?: (creator != null && qqHasMembership(creator)),
                 )
             }
         }
@@ -137,6 +124,12 @@ class QQMusicApiClient(
             nickname = "QQ音乐用户 ${session.uin}",
             avatarUrl = null,
         )
+    }
+
+    internal fun vipStatus(session: QQMusicSession): com.lladlam.melox.core.account.AccountMembership? {
+        if (!session.isLoggedIn) return null
+        val data = postMusicu("VipLogin.VipLoginInter", "vip_login_base", JSONObject(), session)
+        return com.lladlam.melox.core.account.qqAccountMembership(data, session.uin)
     }
 
     suspend fun accountSummary(): MusicAccountSummary? = withContext(Dispatchers.IO) {
@@ -485,6 +478,7 @@ class QQMusicApiClient(
             if (!response.isSuccessful) throw IOException("QQ音乐请求失败：HTTP ${response.code}")
             if (body.isBlank()) throw IOException("QQ音乐返回了空响应")
             val root = JSONObject(body)
+            if (root.optInt("code", 0) != 0) throw IOException("QQ 音乐请求未成功")
             val req = root.optJSONObject("req_0") ?: throw IOException("QQ音乐返回缺少 req_0")
             val code = req.optInt("code", 0)
             if (code != 0) {
@@ -633,6 +627,7 @@ class QQMusicApiClient(
                 mediaMid = mediaMid,
                 numericSongId = numericId,
             ),
+            vipOnly = com.lladlam.melox.core.model.qqVipTrack(item),
             bestQuality = quality?.tier,
             bestBitrate = quality?.bitrate,
         )

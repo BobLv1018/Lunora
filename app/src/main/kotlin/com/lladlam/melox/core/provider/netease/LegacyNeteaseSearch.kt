@@ -53,6 +53,7 @@ internal object LegacyNeteaseSearch {
             artistId = track.artists.firstOrNull()?.id?.let { numericId(it.sourceId, it.value) },
             artworkUrl = track.artworkUrl,
             durationMs = track.durationMs ?: 0L,
+            vipOnly = track.vipOnly,
             bestQuality = track.bestQuality,
             bestBitrate = track.bestBitrate,
         )

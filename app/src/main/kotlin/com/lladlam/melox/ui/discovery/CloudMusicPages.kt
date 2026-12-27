@@ -220,8 +220,12 @@ internal fun CloudDrawer(
                         Text(profile?.name ?: if (session.isLoggedIn) "个人中心" else "登录网易云音乐",
                             Modifier.padding(horizontal = 8.dp).weight(1f, fill = false),
                             color = ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (session.isLoggedIn && (account?.vipType ?: 0) > 0)
-                            com.lladlam.melox.ui.account.MembershipBadge("VIP")
+                        if (session.isLoggedIn) {
+                            val badge = com.lladlam.melox.ui.account.serviceMembership(
+                                MusicSource.Netease, fallback = "网易云 VIP".takeIf { (account?.vipType ?: 0) > 0 },
+                            )
+                            if (badge != null) com.lladlam.melox.ui.account.MembershipBadge("VIP")
+                        }
                         MeloXSymbolIcon(MeloXSymbol.ChevronRight, Modifier.size(14.dp), ink, iconSize = 13.sp)
                     }
                     ServiceButton(MeloXSymbol.Microphone, "听歌识曲", drawerOrigin(DrawerRecognition)) {

@@ -194,6 +194,7 @@ object MeloXUnifiedFavorites {
         artworkUrl = song.artworkUrl,
         durationMs = song.durationMs.takeIf { it > 0L },
         availability = TrackAvailability.Playable,
+        vipOnly = song.vipOnly,
         providerMetadata = ProviderTrackMetadata.Netease(song.id),
         bestQuality = song.bestQuality,
         bestBitrate = song.bestBitrate,

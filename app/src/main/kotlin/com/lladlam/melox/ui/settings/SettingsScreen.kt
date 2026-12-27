@@ -113,6 +113,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import coil3.compose.AsyncImage
 import com.lladlam.melox.ui.discovery.LocalWelcomeAvatar
 import com.lladlam.melox.ui.discovery.SettingsAvatar
+import com.lladlam.melox.ui.account.AvatarMembership
 import com.lladlam.melox.ui.provider.MusicServiceIcon
 import com.lladlam.melox.ui.discovery.WelcomeProfile
 import com.lladlam.melox.R
@@ -691,7 +692,12 @@ private fun SettingsAccountCard(
                 welcome != null && portrait == null -> stringResource(R.string.settings_account_loading)
                 else -> "登录音乐账号"
             },
-            leading = { SettingsAvatar(portrait) },
+            leading = {
+                Box {
+                    SettingsAvatar(portrait)
+                    if (accountSource != null) AvatarMembership(accountSource)
+                }
+            },
             detail = accountSource?.let {
                 val status = stringResource(R.string.provider_logged_in)
                 if (portrait == null) status else it.displayName + " · " + status

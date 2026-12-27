@@ -2060,14 +2060,16 @@ internal fun MeloXLibraryTrackRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Text(
-                text = song.name,
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+            com.lladlam.melox.ui.account.TrackTitle(song.vipOnly) {
+                Text(
+                    text = song.name,
+                    fontSize = 17.sp,
+                    lineHeight = 21.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
             Text(
                 text = song.artists,
                 fontSize = 13.sp,
@@ -4141,15 +4143,18 @@ private fun MeloXPlaylistTrackRow(
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                     )
-                    Text(
-                        text = song.name,
-                        modifier = Modifier.weight(1f),
-                        color = titleColor,
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Box(Modifier.weight(1f)) {
+                        com.lladlam.melox.ui.account.TrackTitle(song.vipOnly) {
+                            Text(
+                                text = song.name,
+                                color = titleColor,
+                                fontSize = 17.sp,
+                                lineHeight = 22.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 } else {
                     Box(
                         Modifier.then(artworkOriginModifier).size(48.dp).clip(RoundedCornerShape(6.dp))
@@ -4169,14 +4174,16 @@ private fun MeloXPlaylistTrackRow(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Text(
-                            text = song.name,
-                            color = titleColor,
-                            fontSize = 17.sp,
-                            lineHeight = 22.sp,
-                            maxLines = 1, // 性能优化：强制单行
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        com.lladlam.melox.ui.account.TrackTitle(song.vipOnly) {
+                            Text(
+                                text = song.name,
+                                color = titleColor,
+                                fontSize = 17.sp,
+                                lineHeight = 22.sp,
+                                maxLines = 1, // 性能优化：强制单行
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Text(
                             text = song.artists.ifBlank { song.providerTrack?.artistText.orEmpty().ifBlank { "未知艺人" } },
                             color = foreground.copy(alpha = 0.48f),

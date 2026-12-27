@@ -1736,7 +1736,9 @@ internal fun SearchSwipeSongRow(
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(song.name, color = if (isCurrent) com.lladlam.melox.ui.theme.meloXAccent() else Color.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                    com.lladlam.melox.ui.account.TrackTitle(song.vipOnly) {
+                        Text(song.name, color = if (isCurrent) com.lladlam.melox.ui.theme.meloXAccent() else Color.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                    }
                     Text(
                         buildList {
                             sourceLabel?.let(::add)

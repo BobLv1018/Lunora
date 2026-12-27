@@ -207,8 +207,8 @@ android {
         manifestPlaceholders["lunoraTouchRequired"] = (lunoraTarget == "mobile").toString()
         minSdk = 24
         targetSdk = 37
-        versionCode = 144
-        versionName = "0.10.30"
+        versionCode = 145
+        versionName = "0.10.31"
         testInstrumentationRunner = providers.gradleProperty("meloxTestInstrumentationRunner")
             .getOrElse("com.lladlam.melox.core.autosync.AutoSyncDeviceRunner")
         // ⚠ 不要在这里加 ndk.abiFilters：本工程用的是 splits.abi（见上方 splits 块），

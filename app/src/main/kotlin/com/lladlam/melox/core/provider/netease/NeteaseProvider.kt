@@ -94,6 +94,7 @@ class NeteaseProvider(
                 artworkUrl = song.artworkUrl,
                 durationMs = song.durationMs.takeIf { it > 0L },
                 availability = TrackAvailability.Playable,
+                vipOnly = song.vipOnly,
                 providerMetadata = ProviderTrackMetadata.Netease(song.id),
                 bestQuality = song.bestQuality,
                 bestBitrate = song.bestBitrate,
@@ -118,6 +119,7 @@ class NeteaseProvider(
         album = song.album.takeIf(String::isNotBlank)?.let { MusicAlbumRef(name = it, artworkUrl = song.artworkUrl) },
         artworkUrl = song.artworkUrl,
         durationMs = song.durationMs.takeIf { it > 0L },
+        vipOnly = song.vipOnly,
         providerMetadata = ProviderTrackMetadata.Netease(song.id),
     )
 

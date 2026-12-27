@@ -692,6 +692,7 @@ class NeteaseLibraryClient(
                 ?.let(::secureUrl)
         val duration = value.optLong("dt", value.optLong("duration", 0L)).coerceAtLeast(0L)
         return SearchSong(
+            vipOnly = com.lladlam.melox.core.model.neteaseVipTrack(value),
             id = id,
             name = value.optString("name").ifBlank { "未知歌曲" },
             artists = artists.ifBlank { "未知歌手" },

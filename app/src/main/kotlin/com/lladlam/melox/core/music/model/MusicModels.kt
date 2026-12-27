@@ -170,6 +170,8 @@ data class MusicTrack(
     /** Optional source-local identifier for the track within its album. */
     val albumTrackId: String? = null,
     val isrc: String? = null,
+    /** Catalogue label only. Resolution still depends on the authenticated playback response. */
+    val vipOnly: Boolean = availability == TrackAvailability.SubscriptionRequired,
 ) {
     val artistText: String
         get() = artists.joinToString(" / ") { it.name }.ifBlank { "未知歌手" }

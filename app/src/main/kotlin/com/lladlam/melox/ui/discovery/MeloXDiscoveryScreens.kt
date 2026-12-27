@@ -83,6 +83,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
+import com.lladlam.melox.ui.account.AvatarMembership
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1334,7 +1335,7 @@ private fun MeloXHomeLayout(
     val sonifyAppearance = !serviceHome && MeloXSettingsRuntime.pageAppearance == MeloXPageAppearance.Sonify
     val headerAccount = account.takeUnless { source == MusicSource.Local }
     SyncWelcomeProfile(source, headerAccount)
-    val accountButton: @Composable () -> Unit = { HomeAccountButton(headerAccount, onOpenSettings) }
+    val accountButton: @Composable () -> Unit = { HomeAccountButton(source, headerAccount, onOpenSettings) }
     var directTracks by remember(script) { mutableStateOf(emptyList<MusicTrack>()) }
     var retry by remember(script) { mutableStateOf(0) }
     var checkingScript by remember(script) { mutableStateOf(script != null) }
@@ -1720,10 +1721,10 @@ internal fun ListeningPlaylists(values: List<DiscoveryCollection>, shared: Share
 }
 
 @Composable
-private fun HomeAccountButton(account: HomeAccountUi?, onOpenSettings: () -> Unit) {
+private fun HomeAccountButton(source: MusicSource, account: HomeAccountUi?, onOpenSettings: () -> Unit) {
     val accountDescription = stringResource(R.string.accessibility_account)
     val launch = LocalWelcomeAvatar.current
-    val profile = if (launch != null) launch.profile else account?.let { WelcomeProfile(it.name, it.avatarUrl) }
+    val profile = if (launch != null) launch.profile else account?.let { WelcomeProfile(it.name, it.avatarUrl, it.membership) }
     var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     Box(
         modifier = Modifier
@@ -1735,7 +1736,6 @@ private fun HomeAccountButton(account: HomeAccountUi?, onOpenSettings: () -> Uni
             }
             .graphicsLayer { alpha = if (launch?.visible == true && launch.destination != null) 0f else 1f }
             .accountAvatarFlight()
-            .clip(CircleShape)
             .semantics {
                 contentDescription = accountDescription
                 role = Role.Button
@@ -1746,7 +1746,8 @@ private fun HomeAccountButton(account: HomeAccountUi?, onOpenSettings: () -> Uni
             },
         contentAlignment = Alignment.Center,
     ) {
-        WelcomeAvatar(profile, large = false)
+        Box(Modifier.matchParentSize().clip(CircleShape)) { WelcomeAvatar(profile, large = false) }
+        if (launch?.source == null || launch.source == source) AvatarMembership(source)
     }
 }
 
@@ -2686,7 +2687,12 @@ internal fun SongRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = titleColor)
+                com.lladlam.melox.ui.account.TrackTitle(when (song) {
+                    is DiscoveryTrack.Netease -> song.song.vipOnly
+                    is DiscoveryTrack.Provider -> song.track.vipOnly
+                }) {
+                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = titleColor)
+                }
                 Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = subtitleColor, fontSize = 13.sp)
             }
         }

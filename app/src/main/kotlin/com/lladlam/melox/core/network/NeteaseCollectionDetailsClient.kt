@@ -284,6 +284,7 @@ class NeteaseCollectionDetailsClient(
         val album = value.optJSONObject("al") ?: value.optJSONObject("album")
         val albumId = album?.optLong("id")?.takeIf { it > 0 }
         return SearchSong(
+            vipOnly = com.lladlam.melox.core.model.neteaseVipTrack(value),
             id = id,
             name = value.optString("name").ifBlank { "未知歌曲" },
             artists = artists.ifBlank { "未知歌手" },

@@ -32,7 +32,7 @@ import com.lladlam.melox.ui.glass.MeloXSymbolIcon
 import com.lladlam.melox.ui.provider.MeloXProviderServicesActivity
 import com.lladlam.melox.ui.provider.MusicServiceIcon
 
-// Reuse the launcher's account-scoped data. Opening Mine never starts a profile request.
+// Reuse the launcher identity and the session-scoped badge shared with the settings page.
 @Composable
 internal fun DockMineContent(
     ink: Color, netease: NeteaseAccountProfile?,
@@ -55,9 +55,10 @@ internal fun DockMineContent(
             Box(Modifier.size(56.dp)) { WelcomeAvatar(profile, large = false) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val membership = if (account != null) {
-                    if (account.vipType > 0) "网易云 VIP" else null
-                } else profile?.membership
+                val membership = source?.let {
+                    val fallback = if (account != null) "网易云 VIP".takeIf { account.vipType > 0 } else profile?.membership
+                    com.lladlam.melox.ui.account.serviceMembership(it, fallback = fallback)
+                }
                 membership?.let { com.lladlam.melox.ui.account.MembershipBadge(it) }
                 Text(name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = ink,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)

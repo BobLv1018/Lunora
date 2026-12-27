@@ -444,7 +444,9 @@ internal fun CoverFlow(entries: List<ShelfEntry>, prefix: String,
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp)
         .clickable(onClick = click(index)), horizontalAlignment = Alignment.CenterHorizontally) {
         if (selected.subtitle.isNotBlank()) Text(selected.subtitle, fontSize = 13.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(selected.title, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        com.lladlam.melox.ui.account.TrackTitle(selected.song?.vipOnly == true) {
+            Text(selected.title, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
     }
 }

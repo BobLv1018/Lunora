@@ -41,6 +41,17 @@ class NeteaseSearchClient(
 ) {
     private val syntheticDeviceId: String = randomHex(26).uppercase()
 
+    internal fun vipStatus(cookie: String, owner: String?): com.lladlam.melox.core.account.AccountMembership? {
+        if (!NeteaseSessionStore.containsMusicU(cookie)) return null
+        val response = eapi(
+            uri = "/api/music-vip-membership/client/vip/info",
+            data = JSONObject().put("userId", owner?.toLongOrNull()?.toString().orEmpty()),
+            authenticated = true,
+            cookieHeaderOverride = cookie,
+        )
+        return com.lladlam.melox.core.account.neteaseAccountMembership(response, owner)
+    }
+
     suspend fun accountProfile(
         cookieHeader: String = cookieProvider(),
     ): NeteaseAccountProfile = withContext(Dispatchers.IO) {
@@ -133,6 +144,7 @@ class NeteaseSearchClient(
                 val quality = neteaseSearchQuality(song)
                 add(
                     SearchSong(
+                        vipOnly = com.lladlam.melox.core.model.neteaseVipTrack(song),
                         id = id,
                         name = song.optString("name", "未知歌曲"),
                         artists = artists.ifBlank { "未知歌手" },

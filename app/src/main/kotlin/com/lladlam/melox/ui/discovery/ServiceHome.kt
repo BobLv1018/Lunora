@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lladlam.melox.core.music.model.MusicSource
+import com.lladlam.melox.ui.account.AvatarMembership
 import com.lladlam.melox.ui.AppTab
 import com.lladlam.melox.ui.LocalServiceTabs
 import com.lladlam.melox.ui.meloXMorphOrigin
@@ -79,6 +80,7 @@ private fun CloudMenu(open: () -> Unit) {
             .clickable(role = Role.Button, onClick = open)) {
             WelcomeAvatar(launch?.profile, large = false)
         } else ServiceButton(MeloXSymbol.Ellipsis, "打开侧栏", action = open)
+        if (launch?.visible != true) AvatarMembership(MusicSource.Netease)
     }
 }
 

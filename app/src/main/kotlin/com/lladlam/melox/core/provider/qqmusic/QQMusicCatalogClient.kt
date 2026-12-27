@@ -392,6 +392,7 @@ class QQMusicCatalogClient(
                 mediaMid = mediaMid,
                 numericSongId = firstLong(item, "id", "songid", "songId").takeIf { it > 0 },
             ),
+            vipOnly = com.lladlam.melox.core.model.qqVipTrack(item),
             bestQuality = quality?.tier,
             bestBitrate = quality?.bitrate,
         )

@@ -312,6 +312,7 @@ private fun encodeSongs(values: List<SearchSong>) = JSONArray().apply {
                 .put("artists", song.artists)
                 .put("album", song.album)
                 .put("artworkUrl", song.artworkUrl)
+                .put("vipOnly", song.vipOnly)
                 .put("durationMs", song.durationMs),
         )
     }
@@ -327,6 +328,7 @@ private fun decodeSongs(values: JSONArray) = buildList {
                 artists = song.optString("artists"),
                 album = song.optString("album"),
                 artworkUrl = song.optNullableString("artworkUrl"),
+                vipOnly = song.optBoolean("vipOnly"),
                 durationMs = song.optLong("durationMs"),
             ),
         )
