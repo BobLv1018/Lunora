@@ -463,8 +463,7 @@ fun MeloXIOSLyricsPanel(
     val revealHeightPx = with(LocalDensity.current) { controlsRevealHeight.toPx() }
     val revealInteraction = rememberUpdatedState(onInterfaceInteraction)
     val pane = currentPaneSizeDp()
-    val qqControls = state.qqMetadata != null && pane.height >= 500.dp
-    val lyricsModifier = Modifier.padding(top = if (qqControls) 38.dp else 0.dp).pointerInput(isInterfaceHidden, revealHeightPx) {
+    val lyricsModifier = Modifier.pointerInput(isInterfaceHidden, revealHeightPx) {
         if (!isInterfaceHidden || revealHeightPx <= 0f) return@pointerInput
         // Observe at Initial so a recognised tap is consumed before a lyric's
         // combinedClickable sees its up event. Down/move stay unconsumed: the
@@ -533,7 +532,6 @@ fun MeloXIOSLyricsPanel(
             MeloXLyricsStyle.TextPV -> MeloXTextPVLyricsPanel(state, lyricsModifier.fillMaxSize(), onInterfaceInteraction, active)
         }
         if (active && !isInterfaceHidden) {
-            if (qqControls) QQQuickLyrics(Modifier.align(Alignment.TopStart), onInterfaceInteraction)
             PluginUiEntries(PluginUiSlot.Lyrics,
                 resource = state.mediaId?.let(com.lladlam.melox.playback.PlaybackTrackIdentity::decode),
                 modifier = Modifier.align(Alignment.TopEnd), compact = true)

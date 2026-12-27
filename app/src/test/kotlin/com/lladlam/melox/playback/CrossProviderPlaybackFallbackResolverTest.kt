@@ -97,9 +97,11 @@ class CrossProviderPlaybackFallbackResolverTest {
 
     @Test
     fun remotePolicyExcludesDisabledProviderAndControlsOrder() {
+        val attempts = mutableListOf<Pair<String, String>>()
         val qq = track(MusicSource.QQMusic)
         val bilibili = track(MusicSource.Bilibili)
         val resolver = CrossProviderPlaybackFallbackResolver(
+            onAttempt = { track, name -> attempts += track.value to name },
             enabledProvider = { true },
             registryProvider = {
                 MusicProviderRegistry(
@@ -119,6 +121,7 @@ class CrossProviderPlaybackFallbackResolverTest {
 
         val result = resolver.resolve(request())
 
+        assertEquals(listOf("100" to MusicSource.Bilibili.displayName), attempts)
         assertEquals(MusicSource.Bilibili, result?.source)
     }
 

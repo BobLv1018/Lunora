@@ -225,6 +225,34 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
     private val listenedTimeTracker = MeloXListenedTimeTracker()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
+    private var fallbackNotice: android.widget.Toast? = null
+    private var lastFallbackAttempt: Pair<MusicResourceId, String>? = null
+    private var lastFallbackAt = 0L
+
+    private fun clearFallbackNotice() {
+        fallbackNotice?.cancel()
+        fallbackNotice = null
+        lastFallbackAttempt = null
+    }
+
+    private fun notifyFallbackAttempt(track: MusicResourceId, provider: String) {
+        serviceScope.launch {
+            val active = player ?: return@launch
+            // The same resolver also runs for prefetch and background analysis.
+            if (!active.playWhenReady || active.playbackState == Player.STATE_READY ||
+                PlaybackTrackIdentity.fromMediaItem(active.currentMediaItem) != track) return@launch
+            val attempt = track to provider
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (lastFallbackAttempt == attempt && now - lastFallbackAt < 5_000L) return@launch
+            lastFallbackAttempt = attempt
+            lastFallbackAt = now
+            fallbackNotice?.cancel()
+            fallbackNotice = android.widget.Toast.makeText(
+                this@MeloXPlaybackService, "当前音源不可用，将为你尝试${provider}音源",
+                android.widget.Toast.LENGTH_SHORT,
+            ).also { it.show() }
+        }
+    }
     private var recommendationJob: Job? = null
     private var recommendationSeed: String? = null
     private var recommendationRetrySeed: String? = null
@@ -803,6 +831,7 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            clearFallbackNotice()
             // A native repeat/skip that won the race invalidates both the old deck and its analysis.
             if (hasPreparedMix() || mixAnalysisSourceId != null) cancelPreparedMix()
             LocalLibraryRevision.activeFile = mediaItem?.localFileKey()
@@ -1228,6 +1257,7 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
                     }
             },
             eventLogger = { message -> Log.i(TAG, "Cross-provider fallback: $message") },
+            onAttempt = ::notifyFallbackAttempt,
             fallbackConfigProvider = {
                 MeloXRemoteConfigPolicy.activeConfig(this@MeloXPlaybackService).fallback
             },
@@ -3744,6 +3774,7 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
     }
 
     override fun onDestroy() {
+        clearFallbackNotice()
         queueRestoreFinished.value = false
         LocalLibraryRevision.activeFile = null
         if (isXiaomiDevice) runCatching { unregisterReceiver(islandControlsReceiver) }

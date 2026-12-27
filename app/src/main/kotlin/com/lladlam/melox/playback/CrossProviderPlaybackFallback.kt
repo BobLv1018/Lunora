@@ -90,6 +90,7 @@ class CrossProviderPlaybackFallbackResolver(
      * and the successful URL is discarded.
      */
     private val perProviderTimeoutMs: Long = 2_000L,
+    private val onAttempt: (MusicResourceId, String) -> Unit = { _, _ -> },
 ) {
     fun cacheIdentity(): String = if (enabledProvider()) {
         val fallback = fallbackConfigProvider()
@@ -140,6 +141,7 @@ class CrossProviderPlaybackFallbackResolver(
                 val providerTimeout = perProviderTimeoutMs.coerceAtLeast(1L)
                 for (provider in providers) {
                     val search = provider as SearchCapability
+                    onAttempt(sourceTrack.id, provider.displayName)
                     val candidates = try {
                         withTimeoutOrNull(providerTimeout) {
                             search.searchSongs(query, page = 1, pageSize = 10).items

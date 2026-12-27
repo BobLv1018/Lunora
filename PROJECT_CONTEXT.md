@@ -1,5 +1,7 @@
 # Lunora 项目地图
 
+PlaybackRouting 为共享 OkHttp 和隔离媒体客户端提供动态系统代理选择，RestrictedHttpClient 继续负责明文别名和重定向头过滤。跨服务回退由 CrossProviderPlaybackFallbackResolver 发出尝试事件，仅播放服务订阅并核对当前曲目。
+
 Android 默认播放器的手机和平板共用 LyricsIdleActivity 和 LyricsIdleTimeout。平板在封面与歌词的共同父节点观察手势。电视的 TvSeekPreview 只记录遥控器预览，实际跳转由 TvProgress 在匹配的按键释放时提交。
 
 ## Windows 桌面端
