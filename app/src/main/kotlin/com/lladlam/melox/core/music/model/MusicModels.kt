@@ -213,9 +213,11 @@ data class MusicAccountSummary(
     val displayName: String,
     val avatarUrl: String? = null,
     val subtitle: String? = null,
+    val membership: String? = null,
 ) {
-    constructor(source: MusicSource, id: String, displayName: String, avatarUrl: String? = null, subtitle: String? = null) :
-        this(SourceId.fromBuiltIn(source), id, displayName, avatarUrl, subtitle)
+    constructor(source: MusicSource, id: String, displayName: String, avatarUrl: String? = null,
+        subtitle: String? = null, membership: String? = null) :
+        this(SourceId.fromBuiltIn(source), id, displayName, avatarUrl, subtitle, membership)
     val source: MusicSource get() = sourceId.builtIn ?: error("Account source ${sourceId.value} is not built-in")
 }
 

@@ -390,6 +390,7 @@ internal data class HomeAccountUi(
     val avatarUrl: String?,
     val subtitle: String,
     val accountId: String,
+    val membership: String? = null,
 )
 
 internal sealed interface HomeBlock {
@@ -630,6 +631,7 @@ private fun NeteaseHomeDataScreen(
             accountId = profile.userId.toString(),
             name = profile.nickname.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) } ?: stringResource(R.string.home_netease_user),
             avatarUrl = profile.avatarUrl,
+            membership = if (profile.vipType > 0) "网易云 VIP" else null,
             subtitle = profile.signature
                 ?.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) }
                 ?: stringResource(R.string.home_profile_subtitle),
@@ -1219,6 +1221,7 @@ private fun ProviderHomeDataScreen(
             accountId = it.id,
             name = it.displayName,
             avatarUrl = it.avatarUrl,
+            membership = it.membership,
             // Some providers serialize a missing subtitle as the literal string "null".
             // Keep that transport detail out of the UI and show a useful source label.
             subtitle = it.subtitle

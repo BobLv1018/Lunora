@@ -158,15 +158,15 @@ fun LanyinAccountHubPage(
                     lineHeight = 21.sp,
                 )
                 Spacer(Modifier.height(18.dp))
-                val group = RoundedCornerShape(22.dp)
-                Column(Modifier.fillMaxWidth().clip(group)
-                    .background(colors.surface.copy(alpha = .78f))
-                    .border(1.dp, colors.onSurface.copy(alpha = .08f), group)) {
+                val group = RoundedCornerShape(18.dp)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     loggedIn.forEach { (source, signedIn) ->
                         val active = selected == source
                         Row(
                             Modifier.fillMaxWidth()
-                                .background(if (active) colors.primary.copy(alpha = .12f) else Color.Transparent)
+                                .clip(group)
+                                .background(if (active) colors.primary.copy(alpha = .10f) else colors.surface.copy(alpha = .94f))
+                                .border(1.dp, if (active) colors.primary else colors.onSurface.copy(alpha = .12f), group)
                                 .clickable {
                                     when {
                                         signedIn -> preferred = source

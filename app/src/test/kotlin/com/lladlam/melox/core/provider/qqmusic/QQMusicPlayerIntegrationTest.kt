@@ -44,6 +44,24 @@ class QQMusicPlayerIntegrationTest {
         }
         .build()
 
+    @Test fun staleEditionRefreshesExactlyOnceAtSameQuality() = runBlocking {
+        val actions = mutableListOf<String>()
+        val http = client { req ->
+            val method = req.getString("method")
+            actions += method
+            if (method == "CgiGetTrackInfo") {
+                JSONObject("""{"track_info":{"mid":"song","file":{"media_mid":"fresh"}}}""")
+            } else {
+                val file = req.getJSONObject("param").getJSONArray("filename").getString(0)
+                if (file.contains("fresh")) JSONObject("""{"midurlinfo":[{"result":0,"purl":"M800fresh.mp3"}]}""")
+                else JSONObject("""{"midurlinfo":[{"result":0,"purl":""}]}""")
+            }
+        }
+        val result = QQMusicPlaybackVkeyClient(account, http).resolve(track, AudioQualityTier.High)
+        assertEquals(listOf("UrlGetVkey", "CgiGetTrackInfo", "UrlGetVkey"), actions)
+        assertEquals(AudioQualityTier.High, (result as PlaybackResolution.Playable).actualQuality)
+    }
+
     @Test fun standardAndLosslessHistoryLookUpMissingFileId() = runBlocking {
         for (tier in listOf(AudioQualityTier.Standard, AudioQualityTier.Lossless)) {
             val actions = mutableListOf<String>()

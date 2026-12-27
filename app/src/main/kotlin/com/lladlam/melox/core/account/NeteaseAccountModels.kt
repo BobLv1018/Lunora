@@ -6,4 +6,5 @@ data class NeteaseAccountProfile(
     val avatarUrl: String?,
     val backgroundUrl: String?,
     val signature: String?,
+    val vipType: Int = 0,
 )

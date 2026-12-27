@@ -60,6 +60,7 @@ private fun QQAccountDetails(uin: String, onBack: () -> Unit) {
     val welcome = LocalWelcomeAvatar.current
     val owner = remember(uin) { accountKeyOf(source.storageValue + "/" + uin) }
     val cached = welcome?.profile?.takeIf { welcome.source == source && welcome.ownerKey == owner }
+    var membership by remember { mutableStateOf(cached?.membership) }
     var profile by remember { mutableStateOf<HomeAccountUi?>(null) }
     var playlists by remember { mutableStateOf<List<MusicPlaylistSummary>>(emptyList()) }
     var total by remember { mutableStateOf<Long?>(null) }
@@ -87,9 +88,10 @@ private fun QQAccountDetails(uin: String, onBack: () -> Unit) {
     LaunchedEffect(retry) {
         runCatching { withContext(Dispatchers.IO) { library.accountSummary() } }
             .onSuccess { data ->
+                if (data?.id == uin) membership = data.membership
                 if (data?.id == uin && data.displayName.isNotBlank() &&
                     (data.displayName != "QQ音乐用户 $uin" || data.avatarUrl != null)) {
-                    profile = HomeAccountUi(data.displayName, data.avatarUrl, source.displayName, uin)
+                    profile = HomeAccountUi(data.displayName, data.avatarUrl, source.displayName, uin, data.membership)
                 }
             }.onUiFailure { /* Keep the cached identity while offline. */ }
     }
@@ -124,13 +126,15 @@ private fun QQAccountDetails(uin: String, onBack: () -> Unit) {
         bottomPadding = MeloXBottomContentClearance,
     ) {
         item(key = "qq-hero") {
-            MeloXGlassCard(Modifier.fillMaxWidth()) {
+            MeloXGlassCard(Modifier.fillMaxWidth(), surfaceColor = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Box(Modifier.size(120.dp).clip(CircleShape)) { WelcomeAvatar(portrait, large = true) }
-                    Text(portrait?.name ?: "QQ 音乐用户", fontSize = 25.sp, fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center)
+                    Text(portrait?.name?.takeUnless { it == "QQ音乐用户 $uin" || it.isBlank() } ?: "QQ 音乐用户",
+                        fontSize = 25.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    membership?.let { MembershipBadge(it) }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         MusicServiceIcon(source, Modifier.size(19.dp))
                         Text(source.displayName + " · " + stringResource(R.string.provider_logged_in),

@@ -6,6 +6,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QQMusicPlaybackVkeyClientTest {
+    @Test fun trackDetailsMatchRequestedEdition() {
+        val direct = org.json.JSONObject("""{"track_info":{"song_mid":"a","file":{"media_mid":"file1"}}}""")
+        assertEquals("file1", qqTrackFileMid(direct, "a"))
+        assertEquals(null, qqTrackFileMid(direct, "b"))
+        val list = org.json.JSONObject("""{"tracks":[{"mid":"b","mediaMid":"other"},{"trackInfo":{"mid":"a","mediaMid":"new"}}]}""")
+        assertEquals("new", qqTrackFileMid(list, "a"))
+    }
+
+    @Test fun retryOnlyForMissingFiles() {
+        assertTrue(shouldRefreshQQFile(Result.success(null)))
+        assertTrue(shouldRefreshQQFile(Result.failure(QQVkeyBusinessException(104004))))
+        assertTrue(!shouldRefreshQQFile(Result.failure(QQVkeyBusinessException(104003))))
+        assertTrue(!shouldRefreshQQFile(Result.failure(java.io.IOException())))
+    }
+
+    @Test fun requiresExplicitMembershipFlag() {
+        assertTrue(qqHasMembership(org.json.JSONObject("""{"vip":{"isvip":1}}""")))
+        assertTrue(!qqHasMembership(org.json.JSONObject("""{"vip":{"isvip":0,"level":5}}""")))
+        assertTrue(!qqHasMembership(org.json.JSONObject()))
+    }
+
     @Test
     fun usesMediaMidDirectlyWhenAvailable() {
         val candidate = QQPlaybackCandidate(

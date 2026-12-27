@@ -181,7 +181,7 @@ internal fun AccountHomeScreen(userId: Long, onBack: () -> Unit) {
 
         error?.let { message ->
             item(key = "error") {
-                MeloXGlassCard(Modifier.fillMaxWidth()) {
+                MeloXGlassCard(Modifier.fillMaxWidth(), surfaceColor = MaterialTheme.colorScheme.surface) {
                     Text(message, color = MaterialTheme.colorScheme.error)
                     MeloXGlassButton(
                         onClick = { scope.launch { refresh() } },
@@ -232,7 +232,7 @@ internal fun AccountHomeScreen(userId: Long, onBack: () -> Unit) {
 
 @Composable
 private fun AccountHero(profile: MeloXAccountDetail, playlistCount: Int) {
-    MeloXGlassCard(Modifier.fillMaxWidth()) {
+    MeloXGlassCard(Modifier.fillMaxWidth(), surfaceColor = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier.fillMaxWidth().padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -244,7 +244,9 @@ private fun AccountHero(profile: MeloXAccountDetail, playlistCount: Int) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(132.dp).clip(CircleShape),
             )
-            Text(profile.nickname, fontSize = 25.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(profile.nickname, fontSize = 25.sp, lineHeight = 33.sp, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            if (profile.vipType > 0) MembershipBadge("网易云 VIP")
             profile.signature?.takeIf(String::isNotBlank)?.let {
                 Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
@@ -269,7 +271,7 @@ private fun AccountMetric(value: Int, label: String, modifier: Modifier = Modifi
 
 @Composable
 private fun AccountRankRow(index: Int, record: MeloXUserPlayRecord, onClick: () -> Unit) {
-    MeloXGlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
+    MeloXGlassCard(Modifier.fillMaxWidth(), surfaceColor = MaterialTheme.colorScheme.surface, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${index + 1}", modifier = Modifier.size(30.dp), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             AsyncImage(record.song.artworkUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
@@ -284,7 +286,7 @@ private fun AccountRankRow(index: Int, record: MeloXUserPlayRecord, onClick: () 
 
 @Composable
 internal fun AccountPlaylistRow(playlist: NeteasePlaylistSummary, onClick: () -> Unit) {
-    MeloXGlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
+    MeloXGlassCard(Modifier.fillMaxWidth(), surfaceColor = MaterialTheme.colorScheme.surface, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(playlist.coverUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.size(54.dp).clip(RoundedCornerShape(11.dp)))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {

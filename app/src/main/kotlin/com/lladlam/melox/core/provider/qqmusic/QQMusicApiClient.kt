@@ -46,7 +46,16 @@ data class QQMusicAccountProfile(
     val uin: String,
     val nickname: String,
     val avatarUrl: String?,
+    val vip: Boolean = false,
 )
+
+internal fun qqHasMembership(record: JSONObject): Boolean {
+    val flags = record.optJSONObject("vip") ?: record
+    for (key in listOf("is_vip", "isvip", "isVip", "vip")) {
+        if (flags.has(key)) return flags.optBoolean(key, false) || flags.optInt(key, 0) == 1
+    }
+    return false
+}
 
 /**
  * Direct Android implementation of QQ Music request shapes. The phone talks to
@@ -107,6 +116,7 @@ class QQMusicApiClient(
                     uin = session.uin,
                     nickname = nickname,
                     avatarUrl = avatar,
+                    vip = qqHasMembership(data) || (creator != null && qqHasMembership(creator)),
                 )
             }
         }
@@ -130,6 +140,7 @@ class QQMusicApiClient(
             displayName = profile.nickname,
             avatarUrl = profile.avatarUrl,
             subtitle = "QQ ${profile.uin}",
+            membership = if (profile.vip) "QQ 音乐 VIP" else null,
         )
     }
 

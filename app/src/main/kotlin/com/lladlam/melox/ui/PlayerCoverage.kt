@@ -8,9 +8,12 @@ internal fun dockPlayerProgress(
     target: Boolean,
     fraction: Float,
     running: Boolean = false,
+    closingEnvelope: Float = 1f,
 ): Float = when {
     !hasMedia || fromSong || (!current && !target) -> 0f
     current && target && !running -> 1f
+    // Shared bounds may reach the small endpoint before the independent tween.
+    current && !target -> minOf(fraction, closingEnvelope).coerceIn(0f, 1f)
     else -> fraction.coerceIn(0f, 1f)
 }
 

@@ -79,7 +79,7 @@ internal fun liquidStyle(
             clarity = p.originalColor
             smoothing = p.smoothing
             damping = p[GlassDial.Damping] / 100f
-            shine = p.light * 2f
+            shine = (p.light * 2.25f).coerceAtMost(2f)
             glint = !reduced && tier != LanyinMotionTier.Low
             drawBase = drawTrack
             play = playButton

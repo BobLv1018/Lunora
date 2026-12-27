@@ -111,7 +111,7 @@ internal fun SetupSurface(
                 Column(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                         .padding(vertical = if (short) 12.dp else 20.dp),
-                    verticalArrangement = if (step == SetupStep.Account) Arrangement.Top else Arrangement.Center,
+                    verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (hero && !tablet) {

@@ -163,6 +163,7 @@ class SpotifyApiClient(
             displayName = root.optString("display_name").ifBlank { id },
             avatarUrl = root.optJSONArray("images")?.optJSONObject(0)?.optString("url")?.takeIf(String::isNotBlank),
             subtitle = root.optString("product").takeIf(String::isNotBlank),
+            membership = if (root.optString("product").equals("premium", true)) "Premium" else null,
         )
     }
 

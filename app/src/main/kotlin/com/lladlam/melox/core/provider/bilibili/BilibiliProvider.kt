@@ -66,6 +66,8 @@ class BilibiliProvider(
             mid,
             data?.optString("uname").orEmpty().ifBlank { "Bilibili 用户 $mid" },
             secure(data?.optString("face").orEmpty()),
+            membership = if (data?.optInt("vipStatus") == 1 ||
+                data?.optJSONObject("vip")?.optInt("status") == 1) "大会员" else null,
         )
     }
 

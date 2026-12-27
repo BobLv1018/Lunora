@@ -60,7 +60,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 
-internal data class WelcomeProfile(val name: String, val avatar: String?)
+internal data class WelcomeProfile(val name: String, val avatar: String?, val membership: String? = null)
 private val guest = WelcomeProfile("默认用户", null)
 
 @Composable
@@ -112,7 +112,7 @@ internal fun SyncWelcomeProfile(source: MusicSource, account: HomeAccountUi?) {
             return@LaunchedEffect
         }
         val key = accountKeyOf(source.storageValue + "/" + account.accountId)
-        val live = WelcomeProfile(account.name, account.avatarUrl?.takeIf { it.isNotBlank() })
+        val live = WelcomeProfile(account.name, account.avatarUrl?.takeIf { it.isNotBlank() }, account.membership)
         val accepted = try {
             withContext(Dispatchers.IO) {
                 val owner = currentOwner(context) ?: return@withContext false
@@ -160,11 +160,11 @@ private fun currentOwner(context: Context): Owner? {
 private suspend fun fetchProfile(context: Context, owner: Owner): WelcomeProfile? {
     val profile = if (owner.source == MusicSource.Netease) {
         val data = NeteaseSearchClient().accountProfile(NeteaseSessionStore.readCookie(context))
-        WelcomeProfile(data.nickname, data.avatarUrl)
+        WelcomeProfile(data.nickname, data.avatarUrl, if (data.vipType > 0) "网易云 VIP" else null)
     } else {
         val provider = MeloXMusicProviders.create(context).require(owner.source) as? UserLibraryCapability
         val data = provider?.accountSummary() ?: return null
-        WelcomeProfile(data.displayName, data.avatarUrl)
+        WelcomeProfile(data.displayName, data.avatarUrl, data.membership)
     }
     return profile.takeIf { it.name.isNotBlank() && !it.name.equals("null", true) }
 }

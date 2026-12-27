@@ -34,6 +34,12 @@ class KugouDiscoveryClient(
             source = source,
             id = session.userId.toString(),
             displayName = if (source == MusicSource.KugouLite) "酷狗概念版用户 ${session.userId}" else "酷狗用户 ${session.userId}",
+            membership = when {
+                session.vipExpiresAtEpochSeconds in 1L..(System.currentTimeMillis() / 1000) -> null
+                session.superVip -> "超级 VIP"
+                session.vipActive || session.vipType > 0 -> "VIP"
+                else -> null
+            },
             subtitle = when {
                 source == MusicSource.KugouLite && session.superVip -> "酷狗概念版超级 VIP"
                 source == MusicSource.KugouLite && session.vipType > 0 -> "酷狗概念版 VIP"

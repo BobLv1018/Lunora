@@ -52,7 +52,7 @@ internal const val DOCK_ACCOUNT_ORIGIN = "dock_account"
 @Composable
 internal fun DockMineContent(
     ink: Color, netease: NeteaseAccountProfile?, selected: AppTab, pages: List<AppTab>,
-    onOpenQQ: (String) -> Unit, onSelect: (AppTab) -> Unit,
+    onOpenNetease: (Long) -> Unit, onOpenQQ: (String) -> Unit, onSelect: (AppTab) -> Unit,
 ) {
     val context = LocalContext.current
     val welcome = LocalWelcomeAvatar.current
@@ -72,7 +72,7 @@ internal fun DockMineContent(
             .clip(shape).background(wash)
             .clickable(role = Role.Button, onClickLabel = if (source == null) "登录音乐账号" else "查看账户") {
                 when {
-                    account != null -> MeloXAccountActivity.launch(context, account.userId)
+                    account != null -> onOpenNetease(account.userId)
                     source == MusicSource.QQMusic -> {
                         val qq = QQMusicSessionStore.read(context)
                         if (qq.isLoggedIn) onOpenQQ(qq.uin) else MeloXProviderServicesActivity.launch(context)
@@ -83,6 +83,10 @@ internal fun DockMineContent(
             Box(Modifier.size(56.dp)) { WelcomeAvatar(profile, large = false) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val membership = if (account != null) {
+                    if (account.vipType > 0) "网易云 VIP" else null
+                } else profile?.membership
+                membership?.let { com.lladlam.melox.ui.account.MembershipBadge(it) }
                 Text(name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = ink,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

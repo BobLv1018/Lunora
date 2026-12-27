@@ -75,6 +75,7 @@ class NeteaseSearchClient(
             backgroundUrl = profile.optString("backgroundUrl")
                 .takeIf(String::isNotBlank)
                 ?.let(::secureUrl),
+            vipType = profile.optInt("vipType", 0),
             signature = profile.optString("signature").takeIf(String::isNotBlank),
         )
     }

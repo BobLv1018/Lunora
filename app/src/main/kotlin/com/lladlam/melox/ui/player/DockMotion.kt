@@ -99,6 +99,11 @@ internal fun dockPartAlpha(part: DockPart, expanded: Boolean, full: Boolean, pro
     }
     // Use one owner for the caption and the controls. Interrupted Compose
     // fades can otherwise retain two independently visible overlay copies.
+    // Compact dock only has three slots. Retire the flanking controls
+    // before their moving bounds intersect the heart and queue.
+    if (!expanded && (part == DockPart.Previous || part == DockPart.Next)) {
+        return if (full == (p >= .72f)) 1f else 0f
+    }
     val amount = if (part == DockPart.Progress && !expanded) dockReveal(p, .36f, .64f)
         else if (p >= .5f) 1f else 0f
     return if (full) amount else 1f - amount

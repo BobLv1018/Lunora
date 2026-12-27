@@ -123,7 +123,7 @@ private fun DockGlass(
     val liquid = liquidEnabled(profile)
     val reflection = if (liquid) profile.reflection(0f) else 1f
     val outline = remember(dark, shape == flatDockShape, profile.light, profile.edge, reflection) {
-        val top = if (shape == flatDockShape) .15f else (.2f + (.14f + .34f * profile.light + .18f * profile.edge) * reflection)
+        val top = if (shape == flatDockShape) .26f else (.27f + (.16f + .34f * profile.light + .18f * profile.edge) * reflection).coerceAtMost(1f)
         Brush.linearGradient(listOf(
             Color.White.copy(alpha = top),
             edge.copy(alpha = if (dark) .19f else .16f),
@@ -135,7 +135,7 @@ private fun DockGlass(
     val tint = base.copy(alpha = when {
         frosted -> .76f
         profile.soft -> ((if (dark) .25f else .30f) + .43f * profile.opacity + .13f * contrast).coerceIn(.26f, .85f)
-        liquid -> (dockTintAlpha(profile.opacity, dark) * (1f - .18f * reflection) + .16f * contrast).coerceIn(.22f, .89f)
+        liquid -> (dockTintAlpha(profile.opacity, dark) * (1f - .12f * reflection) + .20f * contrast).coerceIn(if (dark) .28f else .38f, .89f)
         else -> dockTintAlpha(profile.opacity, dark)
     })
     val wash = remember(tint, dark, profile.light, profile.soft) {
@@ -186,6 +186,7 @@ internal fun DockedChrome(
     if (!hasMedia && panel != DockPanel.Mine && panel != DockPanel.Closed) {
         SideEffect { panel = DockPanel.Closed }
     }
+    var neteaseAccount by remember { mutableStateOf<Long?>(null) }
     var qqAccount by remember { mutableStateOf<String?>(null) }
     var viewingAccount by remember { mutableStateOf(false) }
     val order = MeloXSettingsRuntime.activeDockTabs
@@ -352,7 +353,8 @@ internal fun DockedChrome(
                     }
                 } else {
                     DockMineContent(ink, netease, selected, more,
-                        onOpenQQ = { qqAccount = it; viewingAccount = true },
+                        onOpenNetease = { qqAccount = null; neteaseAccount = it; viewingAccount = true },
+                        onOpenQQ = { neteaseAccount = null; qqAccount = it; viewingAccount = true },
                         onSelect = select)
                 }
                 }
@@ -362,10 +364,17 @@ internal fun DockedChrome(
             visible = viewingAccount, modifier = Modifier.matchParentSize(),
             originKey = DOCK_ACCOUNT_ORIGIN, originCornerRadius = 16.dp,
             onBack = { viewingAccount = false },
-            onExitFinished = { if (!viewingAccount) qqAccount = null },
+            onExitFinished = { if (!viewingAccount) { qqAccount = null; neteaseAccount = null } },
         ) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                qqAccount?.let { uin -> QQAccountHomeScreen(uin) { viewingAccount = false } }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.lladlam.melox.ui.glass.LocalMeloXBackdrop provides null
+                ) {
+                    qqAccount?.let { uin -> QQAccountHomeScreen(uin) { viewingAccount = false } }
+                    neteaseAccount?.let { id ->
+                        com.lladlam.melox.ui.account.AccountHomeScreen(id) { viewingAccount = false }
+                    }
+                }
             }
         }
     }
@@ -727,7 +736,7 @@ internal fun dockTime(position: Long): String {
 
 @Composable
 private fun DockSeek(state: MeloXPlaybackUiState, duration: Long, ink: Color) {
-    var preview by remember { mutableStateOf<Float?>(null) }
+    var preview by remember(state.mediaId) { mutableStateOf<Float?>(null) }
     val track = state.mediaId
     val position = state.positionMs.coerceIn(0L, duration.coerceAtLeast(0L))
     val fraction = preview ?: if (duration > 0) position.toFloat() / duration else 0f

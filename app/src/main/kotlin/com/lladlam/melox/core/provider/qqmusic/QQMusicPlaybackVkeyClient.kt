@@ -43,15 +43,19 @@ class QQMusicPlaybackVkeyClient(
         // every tier. Old history entries often contain only the song MID.
         val deadline = System.nanoTime() + 17_000_000_000L
         val storedMid = metadata.mediaMid?.trim()?.takeUnless { it.isEmpty() || it.equals("null", true) }
-        val mediaMid = if (session.isLoggedIn && (storedMid == null || storedMid == songMid)) {
-            try {
-                lookupMediaMid(songMid, session)
+        var refreshed = false
+        fun refresh(): String? {
+            refreshed = true
+            return try {
+                lookupMediaMid(songMid, session, deadline)
             } catch (_: IOException) {
                 null
             } catch (_: org.json.JSONException) {
                 null
-            } ?: storedMid
-        } else storedMid
+            }
+        }
+        var mediaMid = if (session.isLoggedIn && (storedMid == null || storedMid == songMid))
+            refresh() ?: storedMid else storedMid
 
         var lastReason: String? = null
         val businessCodes = linkedSetOf<Int>()
@@ -60,7 +64,7 @@ class QQMusicPlaybackVkeyClient(
         for (candidate in candidates) {
             ensureActive()
             if (System.nanoTime() >= deadline) throw IOException("QQ音乐音源请求超时")
-            val result = runCatching {
+            fun attempt() = runCatching {
                 requestUrl(
                     songMid = songMid,
                     mediaMid = mediaMid ?: songMid.takeIf { candidate.actualTier == AudioQualityTier.Master },
@@ -69,7 +73,19 @@ class QQMusicPlaybackVkeyClient(
                     deadline = deadline,
                 )
             }
+            var result = attempt()
             ensureActive()
+            // A cached album file can be replaced. Refresh once on a missing file,
+            // never on an entitlement denial or a transport failure.
+            if (!refreshed && session.isLoggedIn && shouldRefreshQQFile(result)) {
+                val fresh = refresh()
+                ensureActive()
+                if (fresh != null && fresh != mediaMid && System.nanoTime() < deadline) {
+                    mediaMid = fresh
+                    result = attempt()
+                    ensureActive()
+                }
+            }
             val url = result.getOrNull()
             if (!url.isNullOrBlank()) {
                 val served = candidate.servedBy(url)
@@ -142,20 +158,13 @@ class QQMusicPlaybackVkeyClient(
         return qqStreamUrl(midUrl.optString("purl"), List(sip.length()) { sip.optString(it) })
     }
 
-    private fun lookupMediaMid(songMid: String, session: QQMusicSession): String? {
+    private fun lookupMediaMid(songMid: String, session: QQMusicSession, deadline: Long): String? {
         val param = JSONObject().put("ctx", 0).put("client", 1)
             .put("types", JSONArray().put(0)).put("modify_stamp", JSONArray().put(0))
             .put("mids", JSONArray().put(songMid))
-        val data = requestData("music.trackInfo.UniformRuleCtrl", "CgiGetTrackInfo", param, session)
-        val tracks = data.optJSONArray("tracks") ?: data.optJSONArray("track_list") ?: data.optJSONArray("songlist")
-            ?: return null
-        for (index in 0 until tracks.length()) {
-            val item = tracks.optJSONObject(index) ?: continue
-            val id = sequenceOf("mid", "songmid", "songMid").map { item.optString(it).trim() }
-                .firstOrNull { it.isNotBlank() && !it.equals("null", true) }
-            if (id == songMid || (id == null && tracks.length() == 1)) return qqMediaMid(item)
-        }
-        return null
+        val data = requestData("music.trackInfo.UniformRuleCtrl", "CgiGetTrackInfo", param, session,
+            minOf(deadline, System.nanoTime() + 2_500_000_000L))
+        return qqTrackFileMid(data, songMid)
     }
 
     private fun requestData(module: String, method: String, param: JSONObject, session: QQMusicSession,
@@ -217,6 +226,29 @@ class QQMusicPlaybackVkeyClient(
     private companion object {
         val JsonMediaType = "application/json; charset=utf-8".toMediaType()
     }
+}
+
+internal fun shouldRefreshQQFile(result: Result<String?>): Boolean =
+    if (result.isSuccess) result.getOrNull().isNullOrBlank()
+    else (result.exceptionOrNull() as? QQVkeyBusinessException)?.businessCode == 104004
+
+internal fun qqTrackFileMid(data: JSONObject, songMid: String): String? {
+    fun id(item: JSONObject) = sequenceOf("mid", "songmid", "songMid", "song_mid")
+        .map { item.optString(it).trim() }.firstOrNull { it.isNotBlank() && !it.equals("null", true) }
+    fun read(item: JSONObject, single: Boolean): String? {
+        val inner = item.optJSONObject("track_info") ?: item.optJSONObject("trackInfo") ?: item
+        val ids = listOfNotNull(id(item), id(inner))
+        if ((!single && ids.isEmpty()) || ids.any { it != songMid }) return null
+        return qqMediaMid(inner) ?: qqMediaMid(item)
+    }
+    for (key in listOf("tracks", "track_list", "songlist")) {
+        val tracks = data.optJSONArray(key) ?: continue
+        for (index in 0 until tracks.length()) {
+            val item = tracks.optJSONObject(index) ?: continue
+            read(item, tracks.length() == 1)?.let { return it }
+        }
+    }
+    return read(data, true)
 }
 
 internal fun qqStreamUrl(purl: String, hosts: List<String>): String? {

@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DockOverlayHandoffTest {
+    @Test fun compactDockRetiresOuterTransportBeforeOverlap() {
+        for (part in listOf(DockPart.Previous, DockPart.Next)) {
+            assertEquals(0f, dockPartAlpha(part, false, true, .65f), 0f)
+            assertEquals(1f, dockPartAlpha(part, true, true, .65f), 0f)
+        }
+    }
+
     @Test fun scrubAndReverseNeverDrawBothCopies() {
         for (expanded in listOf(true, false)) {
             for (part in DockPart.entries) {
@@ -34,6 +41,10 @@ class DockOverlayHandoffTest {
             previous = MeloXShellGeom.tailAlpha
         }
         assertEquals(0f, previous, .0001f)
+        assertEquals(0f, com.lladlam.melox.ui.dockPlayerProgress(true, false, true, false,
+            .83f, running = true, closingEnvelope = MeloXShellGeom.tailAlpha), 0f)
+        assertEquals(.83f, com.lladlam.melox.ui.dockPlayerProgress(true, false, false, true,
+            .83f, running = true, closingEnvelope = MeloXShellGeom.tailAlpha), 0f)
         MeloXShellGeom.record(large, small, large, 1f)
         assertEquals(1f, MeloXShellGeom.tailAlpha, 0f)
     }

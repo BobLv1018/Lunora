@@ -649,12 +649,15 @@ fun MeloXApp(
         }
     // The dock, the shared controls and the receding page must see the same
     // frame, including when a close is interrupted by another open.
-    val dockProgress = remember(playerRootFractionState, playerOrigin, playbackState, playerTransition) {
+    val usesFixedDock = (tabletRail || docked) && !listDetailMode
+    val dockProgress = remember(playerRootFractionState, playerOrigin, playbackState, playerTransition, usesFixedDock) {
         derivedStateOf {
             dockPlayerProgress(
                 playbackState.hasMedia, playerOrigin.isSongOriginActive,
                 playerTransitionState.currentState, playerTransitionState.targetState,
                 playerRootFractionState.value, playerTransition.isRunning,
+                closingEnvelope = if (usesFixedDock && !playerTransitionState.targetState)
+                    MeloXShellGeom.tailAlpha else 1f,
             )
         }
     }
@@ -675,7 +678,8 @@ fun MeloXApp(
         } else {
             val span = (MeloXPlayerRecede.ScaleEnd - MeloXPlayerRecede.ScaleStart)
                 .takeIf { it > 0f } ?: 1f
-            ((playerRootFractionState.value - MeloXPlayerRecede.ScaleStart) / span).coerceAtMost(1f)
+            val fraction = if (usesFixedDock) dockProgress.value else playerRootFractionState.value
+            ((fraction - MeloXPlayerRecede.ScaleStart) / span).coerceAtMost(1f)
         }
     }
     // ── 系统屏幕圆角（Apple Music 口径，2026-09-28 十次定档）────────────────
@@ -736,7 +740,7 @@ fun MeloXApp(
     val showMiniPlayer = (selectedTab != AppTab.Swipe || heartTab) && playbackState.hasMedia
     // Shared bounds can draw above the drawer even after the parent layer fades out.
     val drawerCoversChrome by remember(drawerReveal) { derivedStateOf { drawerReveal.value >= .999f } }
-    val dockPlayer = (tabletRail || docked) && !listDetailMode && showMiniPlayer
+    val dockPlayer = usesFixedDock && showMiniPlayer
     if (!showMiniPlayer || drawerCoversChrome) SideEffect { miniPlayerHitRect.value = null }
     // ⚠⚠⚠ 2026-10-06：`expansionProgress`（内容层进度）的**动画目标值**镜像 ——
     //   「本次推进的**目标方向**是打开吗」。**必须在 `animateTo / seekTo` 之前同步写**。
