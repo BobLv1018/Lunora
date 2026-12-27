@@ -1,6 +1,16 @@
 package com.lladlam.melox.ui.account
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.lladlam.melox.ui.theme.MeloXTheme
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -25,9 +35,42 @@ import com.lladlam.melox.core.provider.bilibili.BilibiliSessionStore
 import com.lladlam.melox.ui.legal.MeloXLegalLinks
 import kotlinx.coroutines.delay
 
-@SuppressLint("SetJavaScriptEnabled")
+// A WebView in the player backdrop is drawn again when glass, lyrics or the IME
+// invalidate that layer. Keep the complete challenge in its own opaque window.
 @Composable
 fun BilibiliLoginScreen(onDismiss: () -> Unit, onLoggedIn: () -> Unit) {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == Activity.RESULT_OK) onLoggedIn() else onDismiss()
+    }
+    var launched by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!launched) {
+            launched = true
+            launcher.launch(Intent(context, BilibiliLoginActivity::class.java))
+        }
+    }
+}
+
+class BilibiliLoginActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE))
+        setContent {
+            MeloXTheme {
+                MobileLoginPage(onDismiss = { finish() }, onLoggedIn = {
+                    setResult(Activity.RESULT_OK)
+                    finish()
+                })
+            }
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun MobileLoginPage(onDismiss: () -> Unit, onLoggedIn: () -> Unit) {
     val context = LocalContext.current.applicationContext
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -37,13 +80,15 @@ fun BilibiliLoginScreen(onDismiss: () -> Unit, onLoggedIn: () -> Unit) {
     val loggedIn by rememberUpdatedState(onLoggedIn)
     var failed by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
-    LaunchedEffect(webView, lifecycle) {
+    var rendererGone by remember { mutableStateOf(false) }
+    LaunchedEffect(webView, lifecycle, rendererGone) {
+        if (rendererGone) return@LaunchedEffect
         if (webView == null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (!done) {
-                val cookie = collectBilibiliCookies()
+                val cookie = CookieManager.getInstance().getCookie("https://api.bilibili.com/").orEmpty()
                 if (BilibiliSessionStore.hasRequiredCookies(cookie)) {
-                    BilibiliSessionStore.write(context, cookie)
+                    BilibiliSessionStore.write(context, collectBilibiliCookies())
                     done = true
                     loggedIn()
                     break
@@ -52,7 +97,7 @@ fun BilibiliLoginScreen(onDismiss: () -> Unit, onLoggedIn: () -> Unit) {
             }
         }
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().padding(18.dp, 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(stringResource(R.string.action_cancel), Modifier.clickable(onClick = onDismiss).padding(8.dp), color = MaterialTheme.colorScheme.primary)
             Text(stringResource(R.string.account_login_bilibili), style = MaterialTheme.typography.titleMedium)
@@ -60,7 +105,7 @@ fun BilibiliLoginScreen(onDismiss: () -> Unit, onLoggedIn: () -> Unit) {
         }
         // Keep the WebView at a stable size while redirects and keyboard changes occur.
         Box(Modifier.weight(1f).fillMaxWidth().background(androidx.compose.ui.graphics.Color.White)) {
-            AndroidView(factory = { viewContext ->
+            if (!rendererGone) AndroidView(factory = { viewContext ->
                 WebView(viewContext).apply {
                     webView = this
                     CookieManager.getInstance().let { manager ->
@@ -73,6 +118,7 @@ fun BilibiliLoginScreen(onDismiss: () -> Unit, onLoggedIn: () -> Unit) {
                     settings.allowContentAccess = false
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.useWideViewPort = true
+                    if (android.os.Build.VERSION.SDK_INT >= 33) settings.setAlgorithmicDarkeningAllowed(false)
                     setBackgroundColor(android.graphics.Color.WHITE)
                     webChromeClient = WebChromeClient()
                     webViewClient = object : WebViewClient() {
@@ -80,6 +126,12 @@ fun BilibiliLoginScreen(onDismiss: () -> Unit, onLoggedIn: () -> Unit) {
                             if (!request.isForMainFrame) return false
                             val host = request.url.host.orEmpty().lowercase()
                             return request.url.scheme != "https" || (host != "bilibili.com" && !host.endsWith(".bilibili.com"))
+                        }
+                        override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                            rendererGone = true
+                            failed = true
+                            loading = false
+                            return true
                         }
                         override fun onPageCommitVisible(view: WebView, url: String) { loading = false }
                         override fun onPageFinished(view: WebView, url: String) { loading = false }
@@ -94,9 +146,11 @@ fun BilibiliLoginScreen(onDismiss: () -> Unit, onLoggedIn: () -> Unit) {
                 }
             }, modifier = Modifier.fillMaxSize(), onReset = null, onRelease = { view ->
                 if (webView === view) webView = null
-                view.stopLoading()
-                view.webChromeClient = null
-                view.webViewClient = WebViewClient()
+                if (!rendererGone) {
+                    view.stopLoading()
+                    view.webChromeClient = null
+                    view.webViewClient = WebViewClient()
+                }
                 view.destroy()
             })
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
@@ -105,7 +159,7 @@ fun BilibiliLoginScreen(onDismiss: () -> Unit, onLoggedIn: () -> Unit) {
                     Button(onClick = {
                         failed = false
                         loading = true
-                        webView?.loadUrl(MobileLogin)
+                        if (rendererGone) rendererGone = false else webView?.loadUrl(MobileLogin)
                     }) { Text("登录页面加载失败，点击重试") }
                 }
             }

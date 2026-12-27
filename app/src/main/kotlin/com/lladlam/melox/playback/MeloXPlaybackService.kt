@@ -260,7 +260,6 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
     private var systemLyricsJob: Job? = null
     private var systemLyricsRetryAt = 0L
     private val islandUpdates = IslandUpdates<IslandFrame>()
-    private var publishedFavorite: Boolean? = null
     private var systemLyricsMediaId: String? = null
     private var systemLyricsDocument: LyricsDocument? = null
     private var lyricOverlayIndex = C.INDEX_UNSET
@@ -1373,7 +1372,6 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
             .setCallback(sessionCallback)
             .build()
         PlaybackCommands.qualitySession = java.lang.ref.WeakReference(requireNotNull(mediaSession))
-        publishSystemFavoriteCustomActions()
         refreshNotificationButtons()
         if (isXiaomiDevice) androidx.core.content.ContextCompat.registerReceiver(
             this, islandControlsReceiver, IntentFilter(HyperOsFocusBridge.ACTION_ISLAND_FAVORITE).apply {
@@ -3913,56 +3911,6 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
     }
 
     /**
-     * Expose FAVORITE-family custom actions on the MediaSession so external
-     * system controllers (vivo 原子随身听, Wear, lockscreen, Android Auto) can
-     * discover a favorite action.
-     *
-     * We publish multiple ids in parallel because vivo's walkman spec is not
-     * publicly documented; covering the AOSP convention, the legacy Google
-     * Play Music convention, and a vivo-private fallback maximizes the odds
-     * the panel recognizes the action on any given ROM revision.
-     */
-    private fun publishSystemFavoriteCustomActions() {
-        runCatching {
-            val session = mediaSession ?: return
-            val liked = isCurrentFavorite()
-            if (publishedFavorite == liked) return
-            val icon = if (liked) R.drawable.ic_melox_notification_favorite else R.drawable.ic_melox_notification_favorite_outline
-            val label = getString(if (liked) R.string.notification_action_unfavorite else R.string.notification_action_favorite)
-            val buttons = listOf(
-                CommandButton.Builder()
-                    .setSessionCommand(SessionCommand(ACTION_CUSTOM_FAVORITE, Bundle()))
-                    .setDisplayName(label)
-                    .setIconResId(icon)
-                    .build(),
-                CommandButton.Builder()
-                    .setSessionCommand(SessionCommand(ACTION_CUSTOM_GPM_FAVORITE, Bundle()))
-                    .setDisplayName(label)
-                    .setIconResId(icon)
-                    .build(),
-                // HyperOS 4 may only surface shuffle/repeat from the slot-based
-                // custom layout. These are standard player commands, so the
-                // session executes them without a custom handler.
-                CommandButton.Builder()
-                    .setPlayerCommand(Player.COMMAND_SET_SHUFFLE_MODE)
-                    .setDisplayName("随机播放")
-                    .setIconResId(android.R.drawable.ic_menu_sort_by_size)
-                    .build(),
-                CommandButton.Builder()
-                    .setPlayerCommand(Player.COMMAND_SET_REPEAT_MODE)
-                    .setDisplayName("循环模式")
-                    .setIconResId(android.R.drawable.ic_menu_rotate)
-                    .build(),
-            )
-            session.setCustomLayout(buttons)
-            publishedFavorite = liked
-            Log.i(TAG, "Published ${buttons.size} custom actions on MediaSession")
-        }.onFailure { error ->
-            Log.w(TAG, "Failed to publish system favorite custom actions", error)
-        }
-    }
-
-    /**
      * Publishes the two user-selectable media buttons (left / right slot) on
      * the MediaSession. Settings → System lyrics lets the user pick between
      * play-mode cycling, favorite, floating lyrics, or no button.
@@ -3970,14 +3918,17 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
     private fun refreshNotificationButtons() {
         val session = mediaSession ?: return
         runCatching {
-            notificationLeftAction = MeloXNotificationAction.fromPreference(
+            val left = MeloXNotificationAction.fromPreference(
                 MeloXSettingsPreferences.string(this, "notification_left_action", "").takeIf { it.isNotBlank() },
                 MeloXNotificationAction.PlayMode,
             )
-            notificationRightAction = MeloXNotificationAction.fromPreference(
+            val right = MeloXNotificationAction.fromPreference(
                 MeloXSettingsPreferences.string(this, "notification_right_action", "").takeIf { it.isNotBlank() },
                 MeloXNotificationAction.Favorite,
             )
+            val slots = MeloXNotificationAction.slots(left, right)
+            notificationLeftAction = slots.first
+            notificationRightAction = slots.second
             val buttons = listOfNotNull(
                 notificationButton(notificationLeftAction, left = true),
                 notificationButton(notificationRightAction, left = false),
@@ -3989,8 +3940,11 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
                 } else null,
             )
             if (buttons != notificationButtons) {
-                notificationButtons = buttons
+                // Keep the legacy compatibility commands callable but never expose
+                // their aliases as additional actions in the system media card.
+                session.setCustomLayout(buttons)
                 session.setMediaButtonPreferences(buttons)
+                notificationButtons = buttons
                 Log.i(TAG, "Updated notification buttons: left=$notificationLeftAction right=$notificationRightAction")
             }
         }.onFailure { error ->
@@ -4137,7 +4091,6 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
         favoriteValue = null
         val id = PlaybackTrackIdentity.fromMediaItem(item)
         if (item == null || id == null) {
-            publishSystemFavoriteCustomActions()
             refreshNotificationButtons()
             return
         }
@@ -4147,7 +4100,6 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
                 PlaybackFavorites.observe(applicationContext, track).collect { value ->
                     if (player?.currentMediaItem?.mediaId != item.mediaId) return@collect
                     favoriteValue = value
-                    publishSystemFavoriteCustomActions()
                     refreshNotificationButtons()
                     player?.let(::updateSuperIsland)
                     publishRating(item.mediaId, value)

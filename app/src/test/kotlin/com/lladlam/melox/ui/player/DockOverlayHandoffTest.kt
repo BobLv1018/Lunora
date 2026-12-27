@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DockOverlayHandoffTest {
+    @Test fun fixedGlassCannotFloatAcrossAnExpandedShell() {
+        assertEquals(1f, capsuleGlassAlpha(1f), 0f)
+        assertEquals(0f, capsuleGlassAlpha(2f), 0f)
+        assertEquals(0f, capsuleGlassAlpha(Float.NaN), 0f)
+        val values = (100..200).map { capsuleGlassAlpha(it / 100f) }
+        assertTrue(values.zipWithNext().all { (a, b) -> a >= b })
+    }
+
     @Test fun compactDockRetiresOuterTransportBeforeOverlap() {
         for (part in listOf(DockPart.Previous, DockPart.Next)) {
             assertEquals(0f, dockPartAlpha(part, false, true, .65f), 0f)

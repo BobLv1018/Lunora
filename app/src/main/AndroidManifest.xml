@@ -151,6 +151,9 @@
              ⚠ **故意不含 uiMode|locale**：深浅色 / 语言切换仍走销毁重建路径，
              让 `prepareMeloXPageWindow()` 按新主题重设窗口底色。 -->
         <activity android:name=".ui.account.MeloXAccountActivity" android:exported="false" android:theme="@style/Theme.MeloX.Page" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale" />
+        <activity android:name=".ui.account.BilibiliLoginActivity" android:exported="false"
+            android:hardwareAccelerated="true" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode" />
         <activity android:name=".ui.account.MeloXNeteaseLoginActivity" android:exported="false" android:theme="@style/Theme.MeloX.Page" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale" />
         <activity android:name=".ui.provider.MeloXProviderServicesActivity" android:exported="false" android:theme="@style/Theme.MeloX.Page" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale" />
         <activity android:name=".ui.settings.MeloXSettingsDetailActivity" android:exported="false" android:theme="@style/Theme.MeloX.Page" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale" />

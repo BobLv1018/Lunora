@@ -2087,6 +2087,7 @@ fun MeloXApp(
                                  dynamicGlassEnabled = true,
                                  sharedTransitionScope = sharedScope,
                                  animatedVisibilityScope = this,
+                                 sharedProgress = dockProgress,
                                  // ⚠⚠ 2026-10-06：下沉回弹的方向判据，**必须**与 host 侧同源。
                                  //   mini 侧原来硬编码 `{ true }` ⇒ 回弹/打开时也沉 87px
                                  //   （「下沉抽搐一下再往上」「点击很难看」）。详见

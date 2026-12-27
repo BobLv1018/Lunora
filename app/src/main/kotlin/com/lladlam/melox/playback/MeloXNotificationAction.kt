@@ -16,6 +16,14 @@ internal enum class MeloXNotificationAction {
     ;
 
     companion object {
+        // Imported settings can name the same action twice. Keep its normal side.
+        fun slots(left: MeloXNotificationAction, right: MeloXNotificationAction): Pair<MeloXNotificationAction, MeloXNotificationAction> =
+            when {
+                left != right || left == None -> left to right
+                left == Favorite -> PlayMode to Favorite
+                else -> left to Favorite
+            }
+
         fun fromPreference(value: String?, default: MeloXNotificationAction): MeloXNotificationAction =
             entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: default
     }

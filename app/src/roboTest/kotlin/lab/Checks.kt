@@ -3456,12 +3456,31 @@ class Checks {
             assertDashboard("phoneNoMedia")
             showDock()
             waitFrame(260)
+            capture(view, "mini${style}Before")
             request.intValue++
-            waitFrame(1480)
+            // The normal capture helper waits 768 ms for static screens, which
+            // misses the shared transition entirely. Draw each sample exactly once.
+            fun sampleFlight(direction: String) {
+                val frame = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                try {
+                    for (ms in 16..192 step 16) {
+                        waitFrame(16)
+                        frame.eraseColor(android.graphics.Color.TRANSPARENT)
+                        view.draw(Canvas(frame))
+                        if (ms !in listOf(64, 112, 192)) continue
+                        File(root, "mini$style$direction$ms.png").outputStream().use {
+                            frame.compress(Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                    }
+                } finally { frame.recycle() }
+            }
+            sampleFlight("Opening")
+            waitFrame(1288)
             assertTrue(ui.playerVisible)
             capture(view, if (classic) "phone${style}Classic" else "phoneDockOpen")
             a.onBackPressedDispatcher.onBackPressed()
-            waitFrame(1150)
+            sampleFlight("Closing")
+            waitFrame(958)
             assertDashboard(if (classic) "mini${style}Returned" else "phoneDockClosed")
             val locals = roots(view).flatMap { nodes(it.semanticsOwner.unmergedRootSemanticsNode) }
                 .firstNotNullOfOrNull { n ->

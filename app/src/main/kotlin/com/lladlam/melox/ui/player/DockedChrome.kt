@@ -588,7 +588,7 @@ private fun DockPlayer(
     val fromSong = LocalMeloXPlayerOrigin.current?.activeOriginId != null
     val shellModifier = if (fromSong) Modifier else with(shared) {
         Modifier.sharedBounds(rememberSharedContentState(sharedPlayerShellKey()), visibility,
-            enter = EnterTransition.None, exit = fadeOut(tween(meloXPlayerTweenDurationMillis() / 2)),
+            enter = EnterTransition.None, exit = ExitTransition.None,
             boundsTransform = shellTransform,
             resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds, zIndexInOverlay = -1f)
     }
@@ -630,145 +630,150 @@ private fun DockPlayer(
         .padding(horizontal = inset)
         .height(layout.height)
         .onGloballyPositioned { hitRect.value = it.boundsInWindow() }) {
-        // Keep the native material at the source. It must never resize to the entire screen.
-        if (progress > 0f) Box(Modifier.matchParentSize().then(backdrop)
-            .graphicsLayer { alpha = dockReveal(progress, 0f, .18f) }) {
-            DockGlass(Modifier.matchParentSize(), shape, surface, dark, 12.dp)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-                tint.copy(alpha = (if (dark) .44f else .26f) * progress),
-                surface.copy(alpha = .09f * progress), surface.copy(alpha = .13f * progress))), shape))
-        }
-        // Keep the shared shell at full size, independent of its hit targets.
-        Box(Modifier.matchParentSize().then(shellModifier))
-        Box(Modifier.matchParentSize()
-            .padding(end = if (expanded) 64.dp else 0.dp)
-            .semantics { contentDescription = state.title + "，" + state.artist }
-            .combinedClickable(
-                onClick = openPlayer,
-                onClickLabel = "打开播放器",
-                onLongClickLabel = if (expanded) "收起播放卡片" else "展开播放卡片",
-                onLongClick = if (expanded) collapse else expand,
-            ))
-        Row(Modifier.fillMaxWidth().height(layout.headerHeight).padding(start = 18.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            RecordArtwork(
-                url, Modifier.size(cover).then(artModifier).clip(RoundedCornerShape(5.dp + 2.dp * progress)),
-                playing = state.isPlaying,
-                placeholder = remember(state.title) { com.lladlam.melox.ui.artwork.MoonlitCover(state.title) },
-            )
-            Spacer(Modifier.width(12.dp + 4.dp * progress))
-            val reveal = dockReveal(progress, .22f, .58f)
-            Column(Modifier.weight(1f).padding(end = if (tabletDock) 308.dp - 264.dp * reveal else 111.dp - 67.dp * reveal)) {
-                // Separate the two baselines. A single shared box would paint
-                // the compact inline caption across both full-size lines.
-                val atRest by remember(playerProgress) { derivedStateOf { playerProgress.value < .005f } }
-                val inline = atRest && reveal < .5f && state.artist.isNotBlank()
-                val title = androidx.compose.ui.text.buildAnnotatedString {
-                    append(state.title)
-                    if (inline) {
-                        val start = length
-                        append(" - ")
-                        append(state.artist)
-                        addStyle(androidx.compose.ui.text.SpanStyle(color = ink.copy(alpha =
-                            1f - dockReveal(reveal, 0f, .5f))), start, length)
+        // The fixed outer box reserves the dock slot. Move the actual player in the
+        // shared shell, keeping the measured compact layout while its children fly
+        // to their individual target bounds. Do not animate an empty sibling.
+        Box(Modifier.matchParentSize().then(shellModifier).then(
+            if (fromSong) Modifier else with(shared) { Modifier.skipToLookaheadSize() }
+        )) {
+            if (progress > 0f) Box(Modifier.matchParentSize().then(backdrop)
+                .graphicsLayer { alpha = dockReveal(progress, 0f, .18f) }) {
+                DockGlass(Modifier.matchParentSize(), shape, surface, dark, 12.dp)
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+                    tint.copy(alpha = (if (dark) .44f else .26f) * progress),
+                    surface.copy(alpha = .09f * progress), surface.copy(alpha = .13f * progress))), shape))
+            }
+            Box(Modifier.matchParentSize()
+                .padding(end = if (expanded) 64.dp else 0.dp)
+                .semantics { contentDescription = state.title + "，" + state.artist }
+                .combinedClickable(
+                    onClick = openPlayer,
+                    onClickLabel = "打开播放器",
+                    onLongClickLabel = if (expanded) "收起播放卡片" else "展开播放卡片",
+                    onLongClick = if (expanded) collapse else expand,
+                ))
+            Row(Modifier.fillMaxWidth().height(layout.headerHeight).padding(start = 18.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                RecordArtwork(
+                    url, Modifier.size(cover).then(artModifier).clip(RoundedCornerShape(5.dp + 2.dp * progress)),
+                    playing = state.isPlaying,
+                    placeholder = remember(state.title) { com.lladlam.melox.ui.artwork.MoonlitCover(state.title) },
+                )
+                Spacer(Modifier.width(12.dp + 4.dp * progress))
+                val reveal = dockReveal(progress, .22f, .58f)
+                Column(Modifier.weight(1f).padding(end = if (tabletDock) 308.dp - 264.dp * reveal else 111.dp - 67.dp * reveal)) {
+                    // Separate the two baselines. A single shared box would paint
+                    // the compact inline caption across both full-size lines.
+                    // Preserve the measured line on the first and last frames. Cutting
+                    // the artist from the text at launch used to restart the marquee.
+                    val inline = reveal < .5f && state.artist.isNotBlank()
+                    val title = androidx.compose.ui.text.buildAnnotatedString {
+                        append(state.title)
+                        if (inline) {
+                            val start = length
+                            append(" - ")
+                            append(state.artist)
+                            addStyle(androidx.compose.ui.text.SpanStyle(color = ink.copy(alpha =
+                                1f - dockReveal(reveal, 0f, .5f))), start, length)
+                        }
+                    }
+                    Text(title, fontSize = (14 + 2 * reveal).sp, lineHeight = (17 + 2.4f * reveal).sp,
+                        fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().dockPart(DockPart.Header, motion)
+                            .then(if (inline) Modifier.basicMarquee(iterations = 2) else Modifier))
+                    Text(state.artist, color = ink.copy(alpha = .84f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontSize = 13.sp, lineHeight = 16.sp,
+                        modifier = Modifier.fillMaxWidth().layout { measurable, constraints ->
+                            val child = measurable.measure(constraints)
+                            layout(child.width, (child.height * reveal).toInt()) { child.placeRelative(0, 0) }
+                        }.dockPart(DockPart.Artist, motion).graphicsLayer { alpha = reveal })
+                    if (state.album.isNotBlank() && !short && reveal > 0f) Text(state.album,
+                        color = ink.copy(alpha = .54f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontSize = 12.sp, lineHeight = 20.sp,
+                        modifier = Modifier.height(with(LocalDensity.current) { 20.sp.toDp() } * reveal)
+                            .graphicsLayer { alpha = reveal * (1f - dockReveal(playerProgress.value, 0f, .28f)) })
+                }
+            }
+            val arrow = dockReveal(progress, .32f, .66f)
+            // Empty anchors have no hit targets. Full-only controls originate
+            // beside the visible mini controls instead of sliding in from below.
+            if (motion != null && arrow == 0f) {
+                Spacer(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)
+                    .dockPart(DockPart.More, motion).size(37.dp))
+            }
+            if (arrow > 0f) {
+                Box(Modifier.align(Alignment.TopEnd).zIndex(2f)
+                    .padding(top = ((layout.headerHeight - 52.dp) / 2f).coerceAtLeast(0.dp), end = 8.dp)
+                    .size(52.dp)
+                    .semantics { contentDescription = "收起播放卡片" }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        role = Role.Button, onClick = collapse), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.dockPart(DockPart.More, motion).size(DockActionSize)
+                        .graphicsLayer { alpha = arrow }.padding((DockActionSize - 18.dp) / 2f)) {
+                        drawLine(ink, Offset(0f, size.height * .28f), Offset(size.width / 2, size.height * .76f),
+                            1.6.dp.toPx(), StrokeCap.Round)
+                        drawLine(ink, Offset(size.width / 2, size.height * .76f), Offset(size.width, size.height * .28f),
+                            1.6.dp.toPx(), StrokeCap.Round)
                     }
                 }
-                Text(title, fontSize = (14 + 2 * reveal).sp, lineHeight = (17 + 2.4f * reveal).sp,
-                    fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().dockPart(DockPart.Header, motion)
-                        .then(if (inline) Modifier.basicMarquee(iterations = 2) else Modifier))
-                Text(state.artist, color = ink.copy(alpha = .84f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontSize = 13.sp, lineHeight = 16.sp,
-                    modifier = Modifier.fillMaxWidth().layout { measurable, constraints ->
-                        val child = measurable.measure(constraints)
-                        layout(child.width, (child.height * reveal).toInt()) { child.placeRelative(0, 0) }
-                    }.dockPart(DockPart.Artist, motion).graphicsLayer { alpha = reveal })
-                if (state.album.isNotBlank() && !short && reveal > 0f) Text(state.album,
-                    color = ink.copy(alpha = .54f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontSize = 12.sp, lineHeight = 20.sp,
-                    modifier = Modifier.height(with(LocalDensity.current) { 20.sp.toDp() } * reveal)
-                        .graphicsLayer { alpha = reveal * (1f - dockReveal(playerProgress.value, 0f, .28f)) })
             }
-        }
-        val arrow = dockReveal(progress, .32f, .66f)
-        // Empty anchors have no hit targets. Full-only controls originate
-        // beside the visible mini controls instead of sliding in from below.
-        if (motion != null && arrow == 0f) {
-            Spacer(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)
-                .dockPart(DockPart.More, motion).size(37.dp))
-        }
-        if (arrow > 0f) {
-            Box(Modifier.align(Alignment.TopEnd).zIndex(2f)
-                .padding(top = ((layout.headerHeight - 52.dp) / 2f).coerceAtLeast(0.dp), end = 8.dp)
-                .size(52.dp)
-                .semantics { contentDescription = "收起播放卡片" }
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
-                    role = Role.Button, onClick = collapse), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.dockPart(DockPart.More, motion).size(DockActionSize)
-                    .graphicsLayer { alpha = arrow }.padding((DockActionSize - 18.dp) / 2f)) {
-                    drawLine(ink, Offset(0f, size.height * .28f), Offset(size.width / 2, size.height * .76f),
-                        1.6.dp.toPx(), StrokeCap.Round)
-                    drawLine(ink, Offset(size.width / 2, size.height * .76f), Offset(size.width, size.height * .28f),
-                        1.6.dp.toPx(), StrokeCap.Round)
+            val details = dockReveal(progress, .68f, 1f)
+            if (motion != null && details == 0f) {
+                Spacer(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp)
+                    .fillMaxWidth().height(8.dp).dockPart(DockPart.Progress, motion))
+            }
+            if (details > 0f) {
+                Box(Modifier.padding(top = layout.headerHeight, start = 16.dp, end = 16.dp)
+                    .height(DockSeekHeight).dockPart(DockPart.Progress, motion)
+                    .graphicsLayer { alpha = details }) {
+                    key(state.mediaId) { DockSeek(state, duration, ink) }
                 }
             }
-        }
-        val details = dockReveal(progress, .68f, 1f)
-        if (motion != null && details == 0f) {
-            Spacer(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp)
-                .fillMaxWidth().height(8.dp).dockPart(DockPart.Progress, motion))
-        }
-        if (details > 0f) {
-            Box(Modifier.padding(top = layout.headerHeight, start = 16.dp, end = 16.dp)
-                .height(DockSeekHeight).dockPart(DockPart.Progress, motion)
-                .graphicsLayer { alpha = details }) {
-                key(state.mediaId) { DockSeek(state, duration, ink) }
+            // One instance per button in both card sizes. A reversal only changes
+            // coordinates, never the shared key, playback action or pressed state.
+            @Composable fun button(part: DockPart, index: Int): Modifier {
+                val side = if (tabletDock) 44.dp else 37.dp + 7.dp * progress
+                return Modifier.layout { measurable, constraints ->
+                    val width = constraints.maxWidth
+                    val height = constraints.maxHeight
+                    val child = measurable.measure(constraints)
+                    val x = if (tabletDock) {
+                        val origin = width.toDp() - 308.dp + 50.dp * index
+                        origin + (dockActionLeft(width.toDp(), index, 1f) - origin) * dockReveal(progress, .25f, .85f)
+                    } else dockActionLeft(width.toDp(), index, progress)
+                    val y = layout.height - side - (if (short) 4.5.dp + 2.5.dp * progress else 8.5.dp + 5.5.dp * progress) +
+                        (if (tabletDock) 3.5.dp * (1f - progress) else 0.dp)
+                    layout(width, height) { child.placeRelative(x.roundToPx(), y.roundToPx()) }
+                }.dockPart(part, motion).size(side)
+                    .graphicsLayer { alpha = if (!tabletDock && index % 2 == 1) details else 1f }
             }
-        }
-        // One instance per button in both card sizes. A reversal only changes
-        // coordinates, never the shared key, playback action or pressed state.
-        @Composable fun button(part: DockPart, index: Int): Modifier {
-            val side = if (tabletDock) 44.dp else 37.dp + 7.dp * progress
-            return Modifier.layout { measurable, constraints ->
-                val width = constraints.maxWidth
-                val height = constraints.maxHeight
-                val child = measurable.measure(constraints)
-                val x = if (tabletDock) {
-                    val origin = width.toDp() - 308.dp + 50.dp * index
-                    origin + (dockActionLeft(width.toDp(), index, 1f) - origin) * dockReveal(progress, .25f, .85f)
-                } else dockActionLeft(width.toDp(), index, progress)
-                val y = layout.height - side - (if (short) 4.5.dp + 2.5.dp * progress else 8.5.dp + 5.5.dp * progress) +
-                    (if (tabletDock) 3.5.dp * (1f - progress) else 0.dp)
-                layout(width, height) { child.placeRelative(x.roundToPx(), y.roundToPx()) }
-            }.dockPart(part, motion).size(side)
-                .graphicsLayer { alpha = if (!tabletDock && index % 2 == 1) details else 1f }
-        }
-        DockAction(MeloXSymbol.Heart, heartLabel, heart, filled = liked,
-            modifier = button(DockPart.Favorite, 0), onClick = favorite.toggle)
-        if (tabletDock && progress == 0f) {
-            Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp)) {
-                val ratio = (state.positionMs.toFloat() / duration.coerceAtLeast(1L)).coerceIn(0f, 1f)
-                drawRect(ink.copy(alpha = .12f))
-                drawRect(heart, size = size.copy(width = size.width * ratio))
+            DockAction(MeloXSymbol.Heart, heartLabel, heart, filled = liked,
+                modifier = button(DockPart.Favorite, 0), onClick = favorite.toggle)
+            if (tabletDock && progress == 0f) {
+                Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).then(backdrop)) {
+                    val ratio = (state.positionMs.toFloat() / duration.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                    drawRect(ink.copy(alpha = .12f))
+                    drawRect(heart, size = size.copy(width = size.width * ratio))
+                }
             }
-        }
-        if (!tabletDock && motion != null && details == 0f) {
-            Spacer(button(DockPart.Previous, 1))
-            Spacer(button(DockPart.Next, 3))
-        }
-        if (tabletDock || details > 0f) DockAction(MeloXSymbol.Previous, "上一曲", ink,
-            modifier = button(DockPart.Previous, 1), onClick = state::previousFromMiniPlayer)
-        DockAction(play, playLabel, ink, filled = true, ring = progress,
-            modifier = button(DockPart.Play, 2), onClick = state::togglePlayPause)
-        if (tabletDock || details > 0f) DockAction(MeloXSymbol.Next, "下一曲", ink,
-            modifier = button(DockPart.Next, 3), onClick = state::nextFromMiniPlayer)
-        DockAction(MeloXSymbol.Queue, "播放队列", ink,
-            modifier = button(DockPart.Queue, 4), onClick = queue)
-        if (tabletDock && progress == 0f) {
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(48.dp)
-                .clip(CircleShape).semantics { contentDescription = "展开全屏播放器" }
-                .clickable(role = Role.Button, onClick = openPlayer), contentAlignment = Alignment.Center) {
-                MeloXSymbolIcon(MeloXSymbol.ArrowUp, Modifier.size(24.dp), ink)
+            if (!tabletDock && motion != null && details == 0f) {
+                Spacer(button(DockPart.Previous, 1))
+                Spacer(button(DockPart.Next, 3))
+            }
+            if (tabletDock || details > 0f) DockAction(MeloXSymbol.Previous, "上一曲", ink,
+                modifier = button(DockPart.Previous, 1), onClick = state::previousFromMiniPlayer)
+            DockAction(play, playLabel, ink, filled = true, ring = progress,
+                modifier = button(DockPart.Play, 2), onClick = state::togglePlayPause)
+            if (tabletDock || details > 0f) DockAction(MeloXSymbol.Next, "下一曲", ink,
+                modifier = button(DockPart.Next, 3), onClick = state::nextFromMiniPlayer)
+            DockAction(MeloXSymbol.Queue, "播放队列", ink,
+                modifier = button(DockPart.Queue, 4), onClick = queue)
+            if (tabletDock && progress == 0f) {
+                Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(48.dp).then(backdrop)
+                    .clip(CircleShape).semantics { contentDescription = "展开全屏播放器" }
+                    .clickable(role = Role.Button, onClick = openPlayer), contentAlignment = Alignment.Center) {
+                    MeloXSymbolIcon(MeloXSymbol.ArrowUp, Modifier.size(24.dp), ink)
+                }
             }
         }
     }

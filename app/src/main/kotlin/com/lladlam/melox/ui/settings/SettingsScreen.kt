@@ -814,15 +814,10 @@ private fun SettingsAccountCard(
                 lite = true,
             )
         }
-        MusicSource.Bilibili -> Dialog(
-            onDismissRequest = { loginTarget = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            BilibiliLoginScreen(
-                onDismiss = { loginTarget = null },
-                onLoggedIn = { loginTarget = null; revision++ },
-            )
-        }
+        MusicSource.Bilibili -> BilibiliLoginScreen(
+            onDismiss = { loginTarget = null },
+            onLoggedIn = { loginTarget = null; revision++ },
+        )
         MusicSource.Spotify -> Dialog(
             onDismissRequest = { loginTarget = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1458,29 +1453,33 @@ private fun SystemPlaybackSettings(context: android.content.Context) {
             com.lladlam.melox.playback.MeloXNotificationAction.FloatingLyrics to stringResource(R.string.notification_action_floating_lyrics),
             com.lladlam.melox.playback.MeloXNotificationAction.None to stringResource(R.string.settings_notification_none),
         )
-        var leftAction by remember {
-            mutableStateOf(
+        val slots = remember {
+            com.lladlam.melox.playback.MeloXNotificationAction.slots(
                 com.lladlam.melox.playback.MeloXNotificationAction.fromPreference(
-                    MeloXSettingsPreferences.string(context, "notification_left_action", "").takeIf { it.isNotBlank() },
+                    MeloXSettingsPreferences.string(context, "notification_left_action", ""),
                     com.lladlam.melox.playback.MeloXNotificationAction.PlayMode,
                 ),
-            )
-        }
-        var rightAction by remember {
-            mutableStateOf(
                 com.lladlam.melox.playback.MeloXNotificationAction.fromPreference(
-                    MeloXSettingsPreferences.string(context, "notification_right_action", "").takeIf { it.isNotBlank() },
+                    MeloXSettingsPreferences.string(context, "notification_right_action", ""),
                     com.lladlam.melox.playback.MeloXNotificationAction.Favorite,
                 ),
             )
+        }
+        var leftAction by remember { mutableStateOf(slots.first) }
+        var rightAction by remember { mutableStateOf(slots.second) }
+        fun saveSlots() {
+            MeloXSettingsPreferences.setString(context, "notification_left_action", leftAction.name)
+            MeloXSettingsPreferences.setString(context, "notification_right_action", rightAction.name)
         }
         MeloXSettingsDropdown(
             title = stringResource(R.string.settings_notification_left_action),
             selected = leftAction,
             items = notificationActions,
             onSelected = {
+                if (it == rightAction && it != com.lladlam.melox.playback.MeloXNotificationAction.None)
+                    rightAction = leftAction
                 leftAction = it
-                MeloXSettingsPreferences.setString(context, "notification_left_action", it.name)
+                saveSlots()
             },
             grouped = true,
         )
@@ -1489,8 +1488,10 @@ private fun SystemPlaybackSettings(context: android.content.Context) {
             selected = rightAction,
             items = notificationActions,
             onSelected = {
+                if (it == leftAction && it != com.lladlam.melox.playback.MeloXNotificationAction.None)
+                    leftAction = rightAction
                 rightAction = it
-                MeloXSettingsPreferences.setString(context, "notification_right_action", it.name)
+                saveSlots()
             },
             grouped = true,
         )

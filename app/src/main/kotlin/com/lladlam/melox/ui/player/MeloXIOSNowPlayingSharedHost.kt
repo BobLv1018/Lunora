@@ -461,7 +461,7 @@ fun MeloXIOSNowPlayingSharedHost(
         derivedStateOf {
             when {
                 suppressOriginSharedState.value -> 1f
-                dockSource && dockProgress != null -> dockProgress.value
+                dockProgress != null -> dockProgress.value
                 else -> rawTransitionExpansionState.value
             }
         }
@@ -574,7 +574,8 @@ fun MeloXIOSNowPlayingSharedHost(
     //   `sinkPeakPx`**，两个 overlay 才会沉同样的量、封面不错位。
     // The fixed dock glass cannot dip into the tabs like the floating capsule.
     val usingDock = dockSource && !suppressOriginSharedTransition
-    val sinkPeakPx = if (usingDock) 0f else with(LocalDensity.current) { MeloXPlayerSinkPeakDp.dp.toPx() }
+    val sharedCapsule = !suppressOriginSharedTransition && dockProgress != null
+    val sinkPeakPx = if (usingDock || sharedCapsule) 0f else with(LocalDensity.current) { MeloXPlayerSinkPeakDp.dp.toPx() }
     // 关闭方向判定（本次推进**确定**走向收起）。外壳 / 封面 / 迷你栏三处必须逐字同义。
     // ⚠⚠⚠ 2026-10-06：判据**只认 `closingIntent`**，不再用
     //   `transition.targetState == PostExit` 兜底 —— 手势**拖拽**期间
@@ -692,9 +693,11 @@ fun MeloXIOSNowPlayingSharedHost(
         )
     }
     val expandedThreshold = with(LocalDensity.current) { 100.dp.toPx() }
-    val dockMotion = remember(sharedTransitionScope, animatedVisibilityScope, usingDock, expansionProgressState) {
-        if (usingDock) DockMotion(sharedTransitionScope, animatedVisibilityScope,
-            expanded = (miniPlayerHitRect.value?.height ?: 0f) > expandedThreshold, full = true,
+    // Keep the destination nodes registered at rest. Removing them at the end
+    // of an open left no measured origin for the first frame of a reverse drag.
+    val dockMotion = remember(sharedTransitionScope, animatedVisibilityScope, usingDock, expansionProgressState, suppressOriginSharedTransition) {
+        if (!suppressOriginSharedTransition) DockMotion(sharedTransitionScope, animatedVisibilityScope,
+            expanded = usingDock && (miniPlayerHitRect.value?.height ?: 0f) > expandedThreshold, full = true,
             progress = expansionProgressState) else null
     }
     val sharedShellModifier = if (suppressOriginSharedTransition) {
@@ -1364,7 +1367,7 @@ fun MeloXIOSNowPlayingSharedHost(
                     LocalMeloXBackdrop provides playerControlBackdrop,
                     // Once settled, remove the mini-player's shared bounds. A later
                     // unrelated transition must not relocate the full-size controls.
-                    LocalDockMotion provides (if (shellSettledByState || suppressOriginSharedTransition) null else dockMotion),
+                    LocalDockMotion provides dockMotion,
                     LocalPlayerMoreAnchor provides moreAnchor,
                     LocalTabletLyricsIdle provides tabletIdle,
                     LocalLyricsIdleBlocked provides (showActions || retainActions || showQuality ||
@@ -1403,10 +1406,10 @@ fun MeloXIOSNowPlayingSharedHost(
                                 //   它们在本地的取值（`ScaleMorph=false` + `ContentFollowsProgress=true`）
                                 //   恒等价于 HEAD 的 `smoothStep(expansionProgressState.value, 0.04f, 0.52f)`
                                 //   ⇒ 直接写成该常量表达式，与 0.7.0 逐字相同。
-                                alpha = if (usingDock) smoothStep(expansionProgressState.value, .42f, .84f)
+                                alpha = if (usingDock || sharedCapsule) smoothStep(expansionProgressState.value, .42f, .84f)
                                     else smoothStep(expansionProgressState.value, 0.04f, 0.52f)
                             }
-                            .then(if (dockMotion == null && !classicShell) Modifier else with(sharedTransitionScope) { Modifier.skipToLookaheadSize() }),
+                            .then(if (!usingDock && !classicShell) Modifier else with(sharedTransitionScope) { Modifier.skipToLookaheadSize() }),
                     ) {
                         if (classicShell) {
                             val capsuleTransform = remember(sinkPeakPx) {
@@ -1418,7 +1421,7 @@ fun MeloXIOSNowPlayingSharedHost(
                                 Modifier.sharedElement(
                                     sharedContentState = rememberSharedContentState(sharedPlayerArtworkKey(state.mediaId)),
                                     animatedVisibilityScope = animatedVisibilityScope,
-                                    boundsTransform = if (usingDock) dockArtworkTransform else capsuleTransform,
+                                    boundsTransform = if (usingDock || sharedCapsule) dockArtworkTransform else capsuleTransform,
                                     renderInOverlayDuringTransition = true, zIndexInOverlay = 100f,
                                 )
                             }
@@ -1514,7 +1517,7 @@ fun MeloXIOSNowPlayingSharedHost(
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                     closingIntent = closingIntent,
-                    usingDock = usingDock,
+                    usingDock = usingDock || sharedCapsule,
                 )
             }
         }

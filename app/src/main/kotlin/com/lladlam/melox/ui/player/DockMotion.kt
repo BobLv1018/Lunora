@@ -3,10 +3,8 @@
 package com.lladlam.melox.ui.player
 
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
@@ -18,6 +16,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+
+internal fun capsuleGlassAlpha(heightRatio: Float): Float =
+    if (heightRatio.isFinite() && heightRatio > 0f) 1f - dockReveal(heightRatio, 1f, 1.45f) else 0f
 
 internal enum class DockPart { Header, Artist, Favorite, More, Progress, Previous, Play, Next, Queue }
 
@@ -60,9 +61,11 @@ internal val dockArtworkTransform = meloXPlayerSharedBoundsTransform(
     sinkPeakPx = 0f, sinkEnabled = { false }, artworkPath = ::dockArtworkBounds,
 )
 
-private val partTransform = BoundsTransform { _, _ ->
-    tween(meloXPlayerTweenDurationMillis(), easing = MeloXPlayerAppleEasing)
-}
+// Use the shell's vector spec, including its seek and interruption semantics.
+// A separate tween picks up the old velocity on retarget and detaches the controls.
+private val partTransform = meloXPlayerSharedBoundsTransform(
+    sinkPeakPx = 0f, sinkEnabled = { false }, artworkPath = { from, to, p -> lerp(from, to, p) },
+)
 
 // Crossfade each pair around mid-flight, using travelled distance so drag and
 // reversal stay in phase. Only the cover takes an arc. Labels keep their baseline.
@@ -115,15 +118,23 @@ internal fun Modifier.dockPart(part: DockPart, motion: DockMotion? = LocalDockMo
     val label = part == DockPart.Header || part == DockPart.Artist
     val alignment = if (label) Alignment.CenterStart else Alignment.Center
     return with(motion.shared) {
+        val pair = rememberSharedContentState(part)
         this@dockPart.sharedBounds(
-            rememberSharedContentState(part), motion.visibility,
+            pair, motion.visibility,
             enter = EnterTransition.None,
             exit = ExitTransition.None,
             boundsTransform = partTransform,
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Fit, alignment),
             zIndexInOverlay = 5f,
         ).graphicsLayer {
-            alpha = dockPartAlpha(part, motion.expanded, motion.full, motion.progress.value)
+            val p = motion.progress.value
+            alpha = when {
+                pair.isMatchFound -> dockPartAlpha(part, motion.expanded, motion.full, p)
+                // An alternate player page may not contain this control. Let the
+                // page handle its own opacity instead of hiding an unmatched target.
+                motion.full -> 1f
+                else -> 1f - dockReveal(p, .03f, .30f)
+            }
         }
     }
 }

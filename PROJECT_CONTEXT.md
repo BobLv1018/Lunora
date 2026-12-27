@@ -1,5 +1,10 @@
 # Lunora 项目地图
 
+## 登录与媒体卡片 · 0.10.36
+
+BilibiliLoginScreen 通过 Activity Result 启动非导出的 BilibiliLoginActivity。WebView 不进入主窗口共享转场和玻璃图层，登录结果只传递状态。系统媒体控制的布局和按钮偏好共用同一份列表。兼容命令保留在会话回调中，不重复发布。迷你播放器由 DockMotion 匹配控件，共享容器的进度驱动正反向交接。
+
+
 ## 0.10.35 · B 站与签名分流
 
 BilibiliProvider 接入 HomeFeedCapability，以音乐区榜单元数据构建首页。仅对用户实际选播的作品解析音轨。30251 需要已登录、选择 Hi-Res 或 Master、服务明确返回音轨及解码支持。安卓播放器优先用可用的 FFmpeg 处理封装 FLAC，普通 AAC 30280 标为 High。徽章依据接口数据，不能作为播放授权。

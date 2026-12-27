@@ -139,6 +139,7 @@ fun MeloXIOSMiniPlayer(
      *     composable 调用，参数天然一致）⇒ 逐帧采同一份内容，换源事件不存在。
      */
     glassBackdrop: com.kyant.backdrop.Backdrop? = null,
+    sharedProgress: State<Float>? = null,
 ) {
     if (!state.hasMedia) return
 
@@ -267,9 +268,9 @@ fun MeloXIOSMiniPlayer(
     //     · 视觉量（alpha / scale / 圆角）→ `graphicsLayer{}` 里读 `.value`
     //     · 行为判据（`> 0.01f` / `> 0.05f` / `<= 0.001f`）→ `derivedStateOf` 收成离散 State
     //     · 需要按值透传子组件的 → 传 `() -> Float`，让子组件自己去读
-    val expansionProgressState: State<Float> = if (animatedVisibilityScope != null) {
+    val expansionProgressState: State<Float> = sharedProgress ?: if (animatedVisibilityScope != null) {
         animatedVisibilityScope.transition.animateFloat(
-            transitionSpec = { tween(meloXPlayerTweenDurationMillis(), easing = com.lladlam.melox.ui.animation.MeloXPageEasing) },
+            transitionSpec = { tween(meloXPlayerTweenDurationMillis(), easing = MeloXPlayerAppleEasing) },
             label = "mini-player-expansion-progress",
         ) { visibility ->
             when (visibility) {
@@ -348,16 +349,12 @@ fun MeloXIOSMiniPlayer(
     }
     // ⚠ `CompositionLocal` 不能在 draw 期读 ⇒ 在这里（组合期）捕获一次，供绘制期取色使用。
     val miniBarsOnSurface = MaterialTheme.colorScheme.onSurface
-    val miniSurfaceAlphaProvider: () -> Float = remember(expansionProgressState) {
-        // ★★★ 2026-11-02（第十八轮，回到**上游逐字**窗口 `(0.02, 0.48)`）。
-        //   历史：fork 曾把它改成 (0.40,0.48) → (0.44,0.52)，理由是「玻璃淡出必须落在
-        //   黑兜底不透明段（p ≥ 0.44）之内，否则主页背景从四角漏出来」。
-        //   但那套推理的前提是**玻璃盒跟随 morph 矩形**（见下方玻璃盒注释）——
-        //   矩形被拉到全屏时，玻璃就是一块全屏面板，任何透明度差错都会在四个角上放大成弧。
-        //   ⇒ 现在玻璃盒恢复成上游的**固定迷你栏尺寸**（永远只有 48dp 高），
-        //     玻璃在物理上不可能变成「大面板」，窗口就可以回到上游原值。
-        //   ⚠ 与上游 `miniSurfaceAlpha = 1 - smoothStep(p, 0.02f, 0.48f)` **逐字相同**。
-        { 1f - smoothStep(expansionProgressState.value, 0.02f, 0.48f) }
+    // The glass itself is always 48dp. Only reveal it when its animated parent
+    // reaches that size, even when the seek clock completes before layout.
+    val shellHeightRatio = remember { mutableFloatStateOf(1f) }
+    val miniSurfaceAlphaProvider: () -> Float = remember(expansionProgressState, shellHeightRatio) {
+        { (1f - smoothStep(expansionProgressState.value, 0.02f, 0.48f)) *
+            capsuleGlassAlpha(shellHeightRatio.floatValue) }
     }
     // ★★★ 2026-11-03（用户需求）：**转场期把液态折射连续降级，只在落定后恢复完整液态。**
     //
@@ -456,7 +453,7 @@ fun MeloXIOSMiniPlayer(
     //   ⚠ 传 **lambda** 且 `remember` 的 key **不得含方向**（同 host 侧的警告）：手势下滑
     //     越过阈值那一刻若实例被重建 ⇒ Compose 重新推导 bounds spec ⇒ **回弹被丢掉**。
     val closingIntentState = rememberUpdatedState(closingIntent)
-    val sinkPeakPx = with(LocalDensity.current) { MeloXPlayerSinkPeakDp.dp.toPx() }
+    val sinkPeakPx = if (sharedProgress != null) 0f else with(LocalDensity.current) { MeloXPlayerSinkPeakDp.dp.toPx() }
     val sharedSinkBoundsTransform = remember(sinkPeakPx) {
         // ★ 2026-10-29 修复：本 morph 就是「外壳」那一个（迷你栏侧源）⇒ **必须显式**
         //   发布每帧 bounds 给底部 chrome 覆盖判据（`MeloXShellGeom.record` 曾被漏掉 ⇒
@@ -483,7 +480,7 @@ fun MeloXIOSMiniPlayer(
      *   ⇒ 拆成两个 `remember` 实例。两者**参数完全相同**（同 `sinkPeakPx` / 同方向 lambda），
      *     所以下沉行为逐帧一致、封面不会错位；差别只在是否发布几何。
      */
-    val sharedArtworkBoundsTransform = remember(sinkPeakPx) {
+    val sharedArtworkBoundsTransform = if (sharedProgress != null) dockArtworkTransform else remember(sinkPeakPx) {
         meloXPlayerSharedBoundsTransform(
             sinkPeakPx = sinkPeakPx,
             // ★ 2026-10-28 22:0x：抗首帧快照竞态。`closingIntent` 在 sharedBounds 首帧
@@ -494,6 +491,12 @@ fun MeloXIOSMiniPlayer(
         )
     }
     val suppressSharedTransition = LocalMeloXPlayerOrigin.current?.activeOriginId != null
+    val parts = remember(sharedTransitionScope, animatedVisibilityScope, suppressSharedTransition, expansionProgressState) {
+        if (suppressSharedTransition || sharedTransitionScope == null || animatedVisibilityScope == null) null
+        else DockMotion(sharedTransitionScope, animatedVisibilityScope, expanded = false, full = false,
+            progress = expansionProgressState)
+    }
+    val partAlpha: () -> Float = if (parts == null) miniChromeAlphaProvider else ({ 1f })
     val sharedShellModifier =
         if (!suppressSharedTransition && sharedTransitionScope != null && animatedVisibilityScope != null) {
             with(sharedTransitionScope) {
@@ -706,6 +709,7 @@ fun MeloXIOSMiniPlayer(
     // 之前用 lerpDp(45,48) 且外层 Box 未定高，会随 compact 与 sharedBounds
     // 测量出更高/更矮的玻璃壳；这里统一钉死 48dp。
     val miniHeight = if (vertical) lerpDp(236.dp, 48.dp, compact) else 48.dp
+    val miniHeightPx = with(LocalDensity.current) { miniHeight.roundToPx().coerceAtLeast(1) }
 
     Box(
         modifier = Modifier
@@ -724,6 +728,7 @@ fun MeloXIOSMiniPlayer(
                 .fillMaxWidth()
                 .height(miniHeight)
                 .then(sharedShellModifier)
+                .onSizeChanged { shellHeightRatio.floatValue = it.height.toFloat() / miniHeightPx }
                 // ★ 2026-10-28：按压时**整条栏**（玻璃层 + 内容层，两层一起）放大
                 //   —— kyant0 官方 Button 的按压模型：进度由手指决定（按住撑着、抬手收回），
                 //   幅度 `MINI_BAR_PRESS_GROWTH`（峰值单侧 5.4dp，含官方弹簧的过冲约 6.2dp）。
@@ -795,17 +800,7 @@ fun MeloXIOSMiniPlayer(
             //   一分玻璃钱都不付。判据只在 0.001 穿越时翻一次，不引入每帧重组
             //   （与 `miniChromeHidden` / `miniContentClipped` 同一套 derivedStateOf 套路）。
             val miniSurfaceVisible by remember(expansionProgressState) {
-                // ★★ 2026-11-02：门控从「alpha > 0.001」改成「p < 0.52」，让材质**提前 4% 挂载**。
-                //   原来材质在 p 跨过 0.48（alpha 恰为 0）那一帧才挂上 ⇒ 该帧要新建 RenderNode
-                //   并跑第一遍离屏采样 + 高斯 + 透镜 ⇒ 单帧超预算，用户感受就是
-                //   「在动态背景和玻璃之间切换会顿一下」。
-                //   现在 p∈[0.48, 0.52] 材质已挂但 alpha 仍是 0 ⇒ 首帧成本发生在**完全不可见**
-                //   的时候，可见段（p < 0.48）不再有建立尖峰。代价只是这 4% 区间的采样开销。
-                //
-                // ★★★ 2026-11-02（第十八轮）：尺寸条件**删除**。
-                //   它是在「玻璃盒跟随 morph 矩形」这个错误前提下加的补丁（见上方玻璃盒注释）。
-                //   玻璃盒现在恒为迷你栏尺寸，尺寸条件恒 true ⇒ 留着只会多一条无用判据。
-                derivedStateOf { expansionProgressState.value < 0.52f }
+                derivedStateOf { expansionProgressState.value < .52f && shellHeightRatio.floatValue < 1.8f }
             }
             // ★★ 2026-10-24 修「收起尾段，栏顶两个角的斜上方会多出一点点东西」。
             //
@@ -1044,10 +1039,10 @@ fun MeloXIOSMiniPlayer(
                         Text(shownTitle.ifBlank { stringResource(R.string.player_now_playing) },
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                             fontSize = titleFontSize, lineHeight = titleLineHeight,
-                            modifier = Modifier.graphicsLayer { alpha = miniChromeAlphaProvider() })
+                            modifier = Modifier.dockPart(DockPart.Header, parts).graphicsLayer { alpha = partAlpha() })
                         Text(shownArtist, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             fontSize = artistFontSize, lineHeight = artistLineHeight,
-                            modifier = Modifier.graphicsLayer { alpha = miniChromeAlphaProvider() })
+                            modifier = Modifier.dockPart(DockPart.Artist, parts).graphicsLayer { alpha = partAlpha() })
                     }
                     MiniVectorButton(
                         enabled = !isTransitioning,
@@ -1062,7 +1057,7 @@ fun MeloXIOSMiniPlayer(
                             miniPlayPauseMorph.startMorphToggle()
                             state.togglePlayPause()
                         },
-                        size = 40.dp, visualAlpha = miniChromeAlphaProvider,
+                        size = 40.dp, modifier = Modifier.dockPart(DockPart.Play, parts), visualAlpha = partAlpha,
                         press = playPress,
                     ) { color ->
                         MeloXPlayPauseMorphGlyph(
@@ -1082,7 +1077,7 @@ fun MeloXIOSMiniPlayer(
                             miniNextPulse.trigger()
                             state.next()
                         },
-                        size = 40.dp, visualAlpha = miniNextAlphaProvider,
+                        size = 40.dp, modifier = Modifier.dockPart(DockPart.Next, parts), visualAlpha = if (parts == null) miniNextAlphaProvider else ({ compactNextAlpha }),
                         press = nextPress,
                     ) { color ->
                         MeloXChevronConveyorGlyph(
@@ -1278,12 +1273,12 @@ fun MeloXIOSMiniPlayer(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .wrapContentHeight(Alignment.CenterVertically)
-                        .graphicsLayer { alpha = miniChromeAlphaProvider() },
+                        .wrapContentHeight(Alignment.CenterVertically),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         text = shownTitle.ifBlank { stringResource(R.string.player_now_playing) },
+                        modifier = Modifier.dockPart(DockPart.Header, parts).graphicsLayer { alpha = partAlpha() },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontSize = titleFontSize,
@@ -1314,7 +1309,7 @@ fun MeloXIOSMiniPlayer(
                         lineHeight = artistLineHeight,
                         softWrap = false,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.64f),
-                        modifier = Modifier.height(artistHeight),
+                        modifier = Modifier.height(artistHeight).dockPart(DockPart.Artist, parts).graphicsLayer { alpha = partAlpha() },
                         style = LocalTextStyle.current.merge(
                             TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                         ),
@@ -1376,7 +1371,7 @@ fun MeloXIOSMiniPlayer(
                 active = miniChromeVisible,
                 isPlaying = state.isPlaying,
                 sample = { reactiveSample },
-                color = { miniBarsOnSurface.copy(alpha = miniChromeAlphaProvider() * 0.72f) },
+                color = { miniBarsOnSurface.copy(alpha = miniSurfaceAlphaProvider() * 0.72f) },
                 modifier = Modifier
                     .width(15.dp)
                     .height(18.dp)
@@ -1412,8 +1407,8 @@ fun MeloXIOSMiniPlayer(
                     size = controlSize,
                     modifier = Modifier
                         .offset(x = MiniControlStartPull)
-                        .zIndex(10f),
-                    visualAlpha = miniChromeAlphaProvider,
+                        .zIndex(10f).dockPart(DockPart.Play, parts),
+                    visualAlpha = partAlpha,
                     press = playPress,
                 ) { color ->
                     MeloXPlayPauseMorphGlyph(
@@ -1435,8 +1430,8 @@ fun MeloXIOSMiniPlayer(
                             state.next()
                         },
                         size = controlSize,
-                        modifier = Modifier.zIndex(9f),
-                        visualAlpha = miniNextAlphaProvider,
+                        modifier = Modifier.zIndex(9f).dockPart(DockPart.Next, parts),
+                        visualAlpha = if (parts == null) miniNextAlphaProvider else ({ compactNextAlpha }),
                         press = nextPress,
                     ) { color ->
                         MeloXChevronConveyorGlyph(
