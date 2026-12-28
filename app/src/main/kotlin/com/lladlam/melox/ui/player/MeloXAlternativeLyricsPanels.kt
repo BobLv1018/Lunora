@@ -17,7 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +48,36 @@ internal data class AlternativeLyricsState(
     val emptyMessage: String = "暂无歌词",
 )
 
+// An upgrade may arrive before the base response or after the loading
+// coroutine finishes. A key string alone cannot distinguish A -> B -> A.
+internal class LyricLoadOwner {
+    private var latest: Any? = null
+    private var upgraded = false
+
+    fun begin(): Any = Any().also { latest = it; upgraded = false }
+    fun owns(ticket: Any) = latest === ticket
+    fun dispose() { latest = null; upgraded = false }
+
+    fun markUpgrade(ticket: Any): Boolean {
+        if (!owns(ticket)) return false
+        upgraded = true
+        return true
+    }
+
+    fun acceptBase(ticket: Any) = owns(ticket) && !upgraded
+
+    fun acceptResult(ticket: Any, current: LyricsDocument?, base: LyricsDocument): Boolean =
+        owns(ticket) && (!upgraded || (base.source == com.lladlam.melox.core.lyrics.LyricSource.Local &&
+            base.quality == com.lladlam.melox.core.lyrics.LyricQuality.Authored && acceptLoadedLyrics(current, base)))
+}
+
+@Composable
+internal fun rememberLyricLoadOwner(key: String): LyricLoadOwner {
+    val owner = remember(key) { LyricLoadOwner() }
+    DisposableEffect(owner) { onDispose { owner.dispose() } }
+    return owner
+}
+
 /**
  * Shared loader for the three alt lyric stages (EVA / Text PV / Skyline).
  * Everything goes through [MeloXProviderLyricsLoader] so the same provider,
@@ -65,27 +95,32 @@ internal fun rememberAlternativeLyrics(
     var document by remember(mediaId, automaticLyricSelectionEnabled, source) { mutableStateOf<LyricsDocument?>(null) }
     var loading by remember(mediaId, automaticLyricSelectionEnabled) { mutableStateOf(false) }
     var error by remember(mediaId, automaticLyricSelectionEnabled) { mutableStateOf<String?>(null) }
-    var loadedRequestKey by remember(mediaId, automaticLyricSelectionEnabled, source) { mutableStateOf<String?>(null) }
     val requestKey = lyricUiRequestKey(state, automaticLyricSelectionEnabled)
-    val currentRequestKey = rememberUpdatedState(requestKey)
+    val owner = rememberLyricLoadOwner(requestKey)
+    var loaded by remember(owner) { mutableStateOf(false) }
     LaunchedEffect(active, requestKey) {
-        if (!active || mediaId.isNullOrBlank() || loadedRequestKey == requestKey) return@LaunchedEffect
+        if (!active || mediaId.isNullOrBlank() || loaded) return@LaunchedEffect
+        val ticket = owner.begin()
         loading = true
         error = null
         val result = runCatching {
             MeloXProviderLyricsLoader.load(context, state) { upgraded ->
                 // AutoSync/AMLL may finish after the fast line-timed path; only
                 // accept it while this panel still shows the same track.
-                if (state.mediaId == mediaId && currentRequestKey.value == requestKey) document = upgraded
+                if (state.mediaId == mediaId && owner.markUpgrade(ticket)) {
+                    document = upgraded
+                    error = null
+                    loading = false
+                }
             }
         }
-        if (!isActive || state.mediaId != mediaId || currentRequestKey.value != requestKey) return@LaunchedEffect
+        if (!isActive || state.mediaId != mediaId || !owner.owns(ticket)) return@LaunchedEffect
         result
             .onSuccess {
-                if (acceptLoadedLyrics(document, it)) document = it
-                loadedRequestKey = requestKey
+                if (owner.acceptResult(ticket, document, it)) document = it
+                loaded = true
             }
-            .onUiFailure { error = it.message ?: "歌词加载失败" }
+            .onUiFailure { if (owner.acceptBase(ticket)) error = it.message ?: "歌词加载失败" }
         loading = false
     }
     val vocalLayout = MeloXSettingsRuntime.lyricVocalLayout

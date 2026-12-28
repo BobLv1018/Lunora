@@ -746,6 +746,8 @@ class MeloXPlaybackUiState internal constructor(private val appContext: Context)
         if (DlnaSession.active) { DlnaSession.seek(target); return true }
         val player = controller?.takeIf { it.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) }
             ?: return false
+        // The controller can switch tracks before the UI receives its next metadata event.
+        if (mediaId == null || player.currentMediaItem?.mediaId != mediaId || isInTransition) return false
         player.seekTo(target)
         return true
     }

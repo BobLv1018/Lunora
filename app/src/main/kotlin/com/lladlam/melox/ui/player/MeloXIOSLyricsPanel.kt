@@ -671,8 +671,9 @@ private fun MeloXAppleMusicLyricsPanel(
 
 
     val lyricRequestKey = lyricUiRequestKey(state, automaticLyricSelectionEnabled)
-    val currentLyricRequestKey = rememberUpdatedState(lyricRequestKey)
+    val loadOwner = rememberLyricLoadOwner(lyricRequestKey)
     LaunchedEffect(lyricRequestKey) {
+        val ticket = loadOwner.begin()
         if (mediaId.isNullOrBlank()) return@LaunchedEffect
         isLoading = true
         errorMessage = null
@@ -680,13 +681,16 @@ private fun MeloXAppleMusicLyricsPanel(
             MeloXProviderLyricsLoader.load(appContext, state) { upgraded ->
                 // Opening lyrics late must still allow the first real word timeline.
                 val livePositionMs = state.presentationPositionMs()
-                if (state.mediaId == mediaId && currentLyricRequestKey.value == lyricRequestKey &&
+                if (state.mediaId == mediaId && loadOwner.owns(ticket) &&
                     (upgraded.autoSyncModelKey != null ||
                         upgraded.recognitionFallback ||
                         (upgraded.hasVocalParts() && lyrics?.hasVocalParts() != true) ||
                         (hasWordTiming(upgraded) && lyrics?.let(::hasWordTiming) != true) ||
                         livePositionMs <= MeloXProviderLyricsLoader.AmllUpgradeWindowMs)
                 ) {
+                    loadOwner.markUpgrade(ticket)
+                    isLoading = false
+                    errorMessage = null
                     lyrics = upgraded
                     if (upgraded.autoSyncModelKey != null) {
                         android.util.Log.i(
@@ -697,10 +701,10 @@ private fun MeloXAppleMusicLyricsPanel(
                 }
             }
         }
-        if (!isActive || state.mediaId != mediaId || currentLyricRequestKey.value != lyricRequestKey) return@LaunchedEffect
+        if (!isActive || state.mediaId != mediaId || !loadOwner.owns(ticket)) return@LaunchedEffect
         result
             .onSuccess { loaded ->
-                if (acceptLoadedLyrics(lyrics, loaded)) lyrics = loaded
+                if (loadOwner.acceptResult(ticket, lyrics, loaded)) lyrics = loaded
                 // 诊断（2026-10-24 红尘客栈回归）：歌词时间轴跨度 vs 音频时长。选源选到带
                 // 片头垫层的剪辑（MV = 母带 + 1.9s 数字静音垫）时，同一份逐字歌词会整体
                 // 早 1.9s —— 跨度差会露出垫层长度。真机上用这条日志确认选源修复是否生效：
@@ -719,7 +723,7 @@ private fun MeloXAppleMusicLyricsPanel(
                     )
                 }
             }
-            .onUiFailure { errorMessage = it.message ?: "歌词加载失败" }
+            .onUiFailure { if (loadOwner.acceptBase(ticket)) errorMessage = it.message ?: "歌词加载失败" }
         // A newly selected item always enters from its lyric start anchor.
         // Subsequent seeks keep using the normal position callback above.
         holdTrackAtStart = false

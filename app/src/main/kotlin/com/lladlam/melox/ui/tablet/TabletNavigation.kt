@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.lladlam.melox.ui.AppTab
 import com.lladlam.melox.ui.player.dockDestinations
-import com.lladlam.melox.ui.settings.availableDockTabs
 import com.lladlam.melox.ui.layout.LocalLunoraViewport
 import com.lladlam.melox.ui.layout.LunoraViewport
 import com.lladlam.melox.ui.settings.MeloXSettingsRuntime
@@ -53,10 +52,15 @@ internal fun tabletTabs(
     val byName = available.associateBy { it.name }
     // Search is provided by the rail and Mine is a phone-only slot. Neither
     // should remove an actual destination from a tablet with More disabled.
+    val destinations = available.filter { it != AppTab.Search && it != AppTab.Settings }
+    val preferred = order.distinct().filter { name -> destinations.any { it.name == name } }
     val pinned = if (count in 2..com.lladlam.melox.ui.settings.DOCK_TAB_LIMIT) {
-        (order + available.map { it.name }).distinct()
-            .filter { it in byName && it != "Search" }.take(count)
-    } else availableDockTabs(order, byName.keys, count)
+        (preferred + destinations.map { it.name }).distinct().take(count)
+    } else preferred.ifEmpty {
+        // A phone-only order (Search + Mine) or a service switch must not
+        // leave the rail with just Settings once the current page changes.
+        destinations.take(2).map { it.name }
+    }
     val others = if (more) dockDestinations(available, pinned, hidden) else emptyList()
     return (pinned.mapNotNull(byName::get) + others + active + AppTab.Settings)
         .filter { it != AppTab.Search && it in available }

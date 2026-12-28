@@ -5,6 +5,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ServiceWordLyricsTest {
+    @Test fun lateResultsCannotReplaceAnUpgradeOrAnExplicitSourceSwitch() {
+        val owner = LyricLoadOwner()
+        val first = owner.begin()
+        assertTrue(owner.acceptBase(first))
+        assertTrue(owner.markUpgrade(first))
+        assertFalse(owner.acceptBase(first))
+        val base = LyricsDocument(listOf(LyricLine(0L, text = "A")), source = LyricSource.QQMusic)
+        assertFalse(owner.acceptResult(first, base, base))
+        assertTrue(owner.acceptResult(first, base, base.copy(source = LyricSource.Local, quality = LyricQuality.Authored)))
+        val second = owner.begin()
+        assertTrue(owner.acceptResult(second, base, base))
+        assertFalse(owner.markUpgrade(first))
+        assertTrue(owner.acceptBase(second))
+        owner.dispose()
+        assertFalse(owner.markUpgrade(second))
+        assertFalse(owner.acceptBase(second))
+    }
+
     @Test fun qqMusicAcceptsBothResponseFieldsAndSkipsAnInvalidFirstOne() {
         val words = "[42000,1000]心(42000,500)动(42500,500)"
         val plain = "[00:42.00]心动"

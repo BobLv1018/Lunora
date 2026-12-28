@@ -14,6 +14,19 @@ class TvSeekPreviewTest {
         assertNull(seek.release(-1))
     }
 
+    @Test fun orphanKeyRepeatsCannotSeekAfterSongChangeOrFocusLoss() {
+        val seek = TvSeekPreview(90_000L)
+        seek.press(1, 0, repeated = true)
+        assertNull(seek.release(1))
+        seek.press(1, 10_000)
+        seek.press(1, 10_000, repeated = true)
+        assertEquals(30_000L, seek.release(1))
+        seek.press(-1, 42_000)
+        seek.cancel()
+        seek.press(-1, 42_000, repeated = true)
+        assertNull(seek.release(-1))
+    }
+
     @Test fun focusLossDiscardsPreview() {
         val seek = TvSeekPreview(60_000L)
         seek.press(-1, 32_000L)

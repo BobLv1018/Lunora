@@ -73,7 +73,9 @@ internal class TvSeekPreview(private val length: Long) {
         private set
     private var owner = 0
 
-    fun press(direction: Int, current: Long) {
+    fun press(direction: Int, current: Long, repeated: Boolean = false) {
+        // A held remote key can outlive the current item or a focus change.
+        if (repeated && owner != direction) return
         owner = direction
         val base = if (position >= 0) position else current.coerceIn(0, length)
         position = if (direction < 0) (base - 10_000L).coerceAtLeast(0L)
@@ -97,7 +99,8 @@ private fun TvProgress(state: MeloXPlaybackUiState, focus: TvFocus) {
     val accent = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = .19f)
     var seeking by remember(length > 0L) { mutableStateOf(false) }
-    val preview = remember(state.mediaId, length) { TvSeekPreview(length.coerceAtLeast(0L)) }
+    val seekTrack = state.mediaId
+    val preview = remember(state, seekTrack, length) { TvSeekPreview(length.coerceAtLeast(0L)) }
     val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(windowFocused, preview) { if (!windowFocused) preview.cancel() }
     val position by remember(state, state.mediaId, length) { derivedStateOf {
@@ -113,10 +116,11 @@ private fun TvProgress(state: MeloXPlaybackUiState, focus: TvFocus) {
                 Key.DirectionRight -> 1
                 else -> return@onPreviewKeyEvent false
             }
-            if (!windowFocused || key.nativeKeyEvent.isCanceled) {
+            if (!windowFocused || key.nativeKeyEvent.isCanceled || state.mediaId != seekTrack ||
+                state.durationMs != length || state.isInTransition) {
                 preview.cancel()
             } else if (key.type == KeyEventType.KeyDown) {
-                preview.press(direction, position)
+                preview.press(direction, position, repeated = key.nativeKeyEvent.repeatCount > 0)
             } else if (key.type == KeyEventType.KeyUp) {
                 // A held key previews locally and issues at most one actual seek on release.
                 preview.release(direction)?.let { state.seekTo(it) }
