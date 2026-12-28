@@ -34,46 +34,33 @@ function scan(...args) {
     }
     run('gitleaks', ['git','--redact=100','--no-banner','--ignore-gitleaks-allow','--max-archive-depth=1',...args,'.'])
 }
-function privateOnly() {
+function verifyOrigin() {
     for (const flag of [[],['--push']]) {
         const remote = git('remote','get-url',...flag,'--all','origin')
         check([url,url.slice(0,-4),'git@github.com:'+repo+'.git'].includes(remote), 'origin 地址或推送目标不符合预期，停止。')
     }
     const info = JSON.parse(run('gh',['repo','view',repo,'--json','visibility,nameWithOwner']))
-    check(info.visibility === 'PRIVATE' && info.nameWithOwner === repo, '仅允许指定的 GitHub 私有仓库。')
+    check(info.visibility === 'PUBLIC' && info.nameWithOwner === repo, '仅允许指定的 GitHub 公开仓库。')
 }
-function setup() {
-    if (git('remote')) return privateOnly()
-    check(run('gh',['api','user','--jq','.login']) === repo.split('/')[0], '请使用仓库所有者登录。')
-    const owned = run('gh',['api','--paginate','user/repos?affiliation=owner&per_page=100','--jq','.[].full_name']).split(/\r?\n/)
-    if (!owned.includes(repo)) {
-        check(!owned.some(n=>/lunora|melox|lyrivane|lanyin|music|音乐/i.test(n.split('/')[1])), '存在相似仓库，需先人工核对归属。')
-        run('gh',['repo','create',repo,'--private'])
-    }
-    check(run('gh',['repo','view',repo,'--json','visibility','--jq','.visibility'])==='PRIVATE','目标非私有，停止。')
-    git('remote','add','origin',url)
-    privateOnly()
-}
-function fetchMain(allowEmpty) {
-    privateOnly()
+function fetchMain() {
+    verifyOrigin()
     const refs = online('ls-remote','--refs','origin')
-    if (!refs && allowEmpty) return ''
     check(refs.split('\n').some(line=>line.endsWith('\trefs/heads/main')), '远端缺少 main，停止。')
     online('fetch','--no-tags','origin','refs/heads/main:refs/remotes/origin/main')
     return git('rev-parse','origin/main')
 }
 function publish() {
-    const base = fetchMain(true)
+    const base = fetchMain()
     const head = git('rev-parse','HEAD')
     if (head === base) return console.log('main 已同步', head)
     if (base) git('merge-base','--is-ancestor',base,head)
     const range = base ? base+'..'+head : head
     validatePaths(git('log','--format=','--name-only','--no-renames','-z','--diff-merges=first-parent',range))
     scan('--log-opts=--full-history --diff-merges=first-parent '+range)
-    privateOnly()
+    verifyOrigin()
     check(head === git('rev-parse','HEAD'), '检查期间 HEAD 已变动。')
     online('-c','push.followTags=false','push','--no-follow-tags','origin',head+':refs/heads/main')
-    check(fetchMain(false)===head,'推送后远端发生变化。')
+    check(fetchMain()===head,'推送后远端发生变化。')
     git('branch','--set-upstream-to=origin/main','main')
     console.log('已同步',repo,head)
 }
@@ -82,10 +69,10 @@ function main([action,message,sep,...files]) {
     for (const name of ['MERGE_HEAD','CHERRY_PICK_HEAD','REVERT_HEAD','rebase-merge','rebase-apply','sequencer']) {
         check(!existsSync(git('rev-parse','--path-format=absolute','--git-path',name)), '存在未完成的 Git 操作。')
     }
-    if (action==='setup') { setup(); return publish() }
+    if (action==='setup') throw Error('已有公开仓库，请克隆后执行 start。')
     if (action==='push') return publish()
     if (action==='start') {
-        const base=fetchMain(false)
+        const base=fetchMain()
         check(!git('status','--porcelain'), '有本机改动，已检查远端，未更新工作区。请先核对归属。')
         git('merge','--ff-only','--no-overwrite-ignore',base)
         check(git('rev-parse','HEAD')===base,'本地有未推送提交，请核查后执行 push。')
@@ -109,7 +96,7 @@ function main([action,message,sep,...files]) {
         console.log(git('commit','-m',message))
         return publish()
     }
-    throw Error('使用 start | finish "说明" -- 文件... | push | setup | audit')
+    throw Error('使用 start | finish "说明" -- 文件... | push | audit')
 }
 try { main(process.argv.slice(2)) }
 catch (e) { console.error('同步停止，保留本地工作。',e.message); process.exitCode=1 }
