@@ -76,8 +76,12 @@ internal object MiPlaySession {
         }
     }
 
+    private var nextRefreshAt = 0L
     fun refresh(context: Context) {
         if (!scanning || busy) return
+        val now = SystemClock.elapsedRealtime()
+        if (now < nextRefreshAt) return
+        nextRefreshAt = now + 1_500L
         if (ready && (active || error == null)) {
             error = null
             discover(refresh = true)

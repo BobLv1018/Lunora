@@ -72,6 +72,7 @@ private fun Modifier.songOriginPart(
 
         // Prime both layers while the queue is switching. The underlying display
         // list can be recorded after the overlay, especially in a horizontal pager.
+        val generation = player.captureGeneration
         val inFlight = MeloXMorphOriginRegistry.isInFlight(id)
         val layer = if (artwork) player.thumbnail else player.element
         layer.record { this@drawWithContent.drawContent() }
@@ -80,6 +81,7 @@ private fun Modifier.songOriginPart(
         } else {
             player.elementBackground = background
             player.elementOwner = id
+            player.recordedGeneration = generation
         }
         if (!inFlight) {
             layer.alpha = 1f

@@ -6,6 +6,23 @@ import org.junit.Test
 class MiPlayRosterTest {
     private val roster = MiPlayRoster()
 
+    @Test fun refreshReplacesStaleIdentityButKeepsTwoLiveSpeakers() {
+        roster.seen("old", "客厅音箱", "客厅")
+        roster.invalidate(0)
+        roster.seen("new", "客厅音箱", "客厅")
+        assertEquals(listOf("new"), roster.devices.map { it.id })
+        roster.seen("old", "客厅音箱", "客厅")
+        val rows = miPlayDisplayRows(emptyList(), roster.devices)
+        assertEquals(listOf("old", "new"), rows.map { it.id })
+        assertEquals(2, rows.map { it.name }.distinct().size)
+    }
+
+    @Test fun addressFormatsKeepActiveRoute() {
+        val active = MiPlayDevice("AA:BB:CC:DD:EE:FF", "Speaker", "")
+        val found = active.copy(id = "aabbccddeeff")
+        assertEquals(listOf(active), miPlayDisplayRows(listOf(active), listOf(found)))
+    }
+
     @Test fun transientLossKeepsOrderAndPreviouslyKnownLabels() {
         val first = roster.seen("a", "小爱音箱", "客厅")
         val second = roster.seen("b", "卧室音箱", null)

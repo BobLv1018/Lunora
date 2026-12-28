@@ -240,7 +240,10 @@ internal fun MeloXLanOutputPanel(
                 Text(stringResource(R.string.miplay_devices), color = Color.White.copy(alpha = .60f),
                     fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
                 val outputs = MiPlaySession.outputs
-                val xiaomiDevices = (outputs + MiPlaySession.devices).distinctBy { it.id }
+                val discovered = MiPlaySession.devices
+                val xiaomiDevices = androidx.compose.runtime.remember(outputs, discovered) {
+                    com.lladlam.melox.miplay.miPlayDisplayRows(outputs, discovered)
+                }
                 if (xiaomiDevices.isNotEmpty()) Text("可逐台加入，组合播放取决于系统与音箱支持。", color = Color.White.copy(.78f), fontSize = 12.sp,
                     modifier = Modifier.padding(bottom = 8.dp))
                 if (outputs.size > 1) {
@@ -261,7 +264,9 @@ internal fun MeloXLanOutputPanel(
                                 surfaceColor = if (active) Color(0xFFFFFDEB) else Color.Black.copy(alpha = .40f))
                             .semantics { selected = active }
                             .clickable(enabled = MiPlaySession.ready && !MiPlaySession.busy && !MeloXLanSession.busy && !DlnaSession.busy, role = Role.Button) {
-                                if (active) MiPlaySession.remove(renderer.id) else scope.launch { MiPlaySession.cast(renderer) }
+                                if (active) MiPlaySession.remove(renderer.id) else scope.launch {
+                                    MiPlaySession.devices.firstOrNull { it.id == renderer.id }?.let { MiPlaySession.cast(it) }
+                                }
                             }.padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

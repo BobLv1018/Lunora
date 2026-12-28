@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlaybackBufferPolicyTest {
+    @Test fun speculativeReadsWaitForPlaybackAndYieldDuringRefill() {
+        fun allowed(loading: Boolean, ms: Long, starting: Boolean) =
+            PlaybackBufferPolicy.allowAnalysis(loading, ms, 70_000, 210_000, starting)
+        assertFalse(allowed(true, 50_000, true))
+        assertFalse(allowed(false, 12_000, true))
+        assertTrue(allowed(false, 45_000, true))
+        assertTrue(allowed(false, 30_000, false))
+        assertFalse(allowed(false, 18_000, false))
+        assertFalse(allowed(true, 35_000, false))
+        assertTrue(PlaybackBufferPolicy.allowAnalysis(false, 500, 9_995, 10_000, true))
+        assertFalse(PlaybackBufferPolicy.allowAnalysis(false, 500, 0, -1, true))
+    }
+
     @Test fun playbackOwnsBandwidthWhileLoadingOrLowOnAudio() {
         assertFalse(PlaybackBufferPolicy.canPrefetch(false, 6_000L, 7_000L, 210_000L))
         assertFalse(PlaybackBufferPolicy.canPrefetch(true, 49_000L, 50_000L, 210_000L))

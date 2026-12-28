@@ -1106,7 +1106,8 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
                         }
                         while (head.isActive) {
                             delay(250L)
-                            if (head.isActive && (player !== active || active.isLoading ||
+                            if (head.isActive && (player !== active || !PlaybackBufferPolicy.canPrefetch(active.isLoading,
+                                    active.totalBufferedDuration, active.bufferedPosition, active.duration) ||
                                     !active.isPlaying || active.currentMediaItemIndex != current)) {
                                 head.cancel()
                             }
@@ -1695,6 +1696,27 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
                 .build()
     }
 
+    // Smart queue, pair analysis and background analysis share a single
+    // speculative reader. Never wait on the main thread or delay playback IO.
+    private val analysisReads = Semaphore(1)
+
+    private suspend fun materializeForAnalysis(item: MediaItem): com.lladlam.melox.core.audio.AnalysisAudio {
+        val local = PlaybackTrackIdentity.fromMediaItem(item)?.sourceId?.builtIn == MusicSource.Local
+        if (!PlaybackBufferPolicy.needsNetwork(item.localConfiguration?.uri?.scheme, local)) {
+            return mediaPrefetcher.materialize(item)
+        }
+        suspend fun hasReserve(starting: Boolean) = withContext(Dispatchers.Main.immediate) {
+            val active = player
+            active != null && (!active.playWhenReady ||
+                (active.isPlaying && PlaybackBufferPolicy.allowAnalysis(active.isLoading,
+                    active.totalBufferedDuration, active.bufferedPosition, active.duration, starting)))
+        }
+        return analysisReads.withPermit {
+            withTimeout(30_000L) { while (!hasReserve(true)) delay(500L) }
+            mediaPrefetcher.materialize(item) { hasReserve(false) }
+        }
+    }
+
     private fun scheduleBackgroundAnalysis(item: MediaItem) {
         if (!MeloXPlaybackModeRuntime.autoMixEnabled || !supportsAutoMix()) return
         val prefs = currentAutoMixSettings()
@@ -1720,7 +1742,7 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
             val independent = MeloXAudioAnalysisPreferences.independentLineEnabled(this@MeloXPlaybackService)
             val analysisItem = if (independent) item.copyWithStandardAnalysisUri() else item
             runCatching {
-                mediaPrefetcher.materialize(analysisItem).use { audio ->
+                materializeForAnalysis(analysisItem).use { audio ->
                     try {
                         val uri = android.net.Uri.fromFile(audio.file)
                         autoMixAnalyzer.analyze(item.analysisSongId(), uri, 0L, ANALYSIS_WINDOW_MS)
@@ -1884,7 +1906,7 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
      */
     private suspend fun analyzeFullTrack(item: MediaItem, songId: Long): MeloXAutoMixTrackAnalysis {
         autoMixAnalyzer.persistentFullAnalysis(songId)?.let { return it }
-        return mediaPrefetcher.materialize(item).use { audio ->
+        return materializeForAnalysis(item).use { audio ->
             autoMixAnalyzer.analyze(
                 songId = songId,
                 uri = android.net.Uri.fromFile(audio.file),
@@ -2742,7 +2764,8 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
         // Give the playing track priority over speculative reads. Never run two
         // analyses of the same recording to plan a loop.
         val safeToRead = active.totalBufferedDuration >= 12_000L || active.bufferedPosition >= duration - 250L
-        if (settings.mode == MeloXAutoMixMode.Smart && mixAnalysisSourceId == null && safeToRead &&
+        if (settings.mode == MeloXAutoMixMode.Smart && mixAnalysisSourceId == null &&
+            PlaybackBufferPolicy.allowAnalysis(active.isLoading, active.totalBufferedDuration, active.bufferedPosition, duration, true) &&
             remaining > 5_000L && duration <= 20L * 60_000L) {
             startAutoMixAnalysis(active, sourceId, next, duration, settings)
         }

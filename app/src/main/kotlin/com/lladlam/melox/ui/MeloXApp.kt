@@ -636,18 +636,21 @@ fun MeloXApp(
                 } }
             )
         ) { MeloXPlayerOriginState(songElement, songThumbnail) }
-        var refreshOrigin by remember { mutableIntStateOf(0) }
-        var refreshedOrigin by remember { mutableIntStateOf(0) }
-        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-            if (playerOrigin.isSongOriginActive) refreshOrigin++
-        }
-        LaunchedEffect(refreshOrigin, playbackState.hasMedia) {
-            if (refreshOrigin != refreshedOrigin && playbackState.hasMedia) {
-                // Allow the actual card to record a fresh layer after the surface is recreated.
-                repeat(3) { androidx.compose.runtime.withFrameNanos { } }
-                refreshedOrigin = refreshOrigin
+    var refreshedOrigin by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (playerOrigin.isSongOriginActive) playerOrigin.captureGeneration++
+    }
+    LaunchedEffect(playerOrigin.captureGeneration, playbackState.hasMedia) {
+        val generation = playerOrigin.captureGeneration
+        if (generation != refreshedOrigin && playbackState.hasMedia) {
+            withTimeoutOrNull(450L) {
+                while (playerOrigin.isSongOriginActive && playerOrigin.recordedGeneration != generation) {
+                    withFrameNanos { }
+                }
             }
+            refreshedOrigin = generation
         }
+    }
     // The dock, the shared controls and the receding page must see the same
     // frame, including when a close is interrupted by another open.
     val usesFixedDock = (tabletRail || docked) && !listDetailMode
@@ -859,9 +862,10 @@ fun MeloXApp(
             openPlayerFromMiniPlayer()
         }
     }
-    val closePlayer: () -> Unit = close@{
+    val finishPlayerClose: () -> Unit = close@{
         if (playerClosingIntent && !playerTransitionTargetOpen && playerTransitionJob?.isActive == true) return@close
-        val useSongOriginCollapse = playerOrigin.canCollapseToOrigin(playbackState.mediaId)
+        val useSongOriginCollapse = playerOrigin.recordedGeneration == playerOrigin.captureGeneration &&
+            playerOrigin.canCollapseToOrigin(playbackState.mediaId)
         if (useSongOriginCollapse) {
             songOriginClosing = true
             songOriginSettledOpen = false
@@ -904,13 +908,32 @@ fun MeloXApp(
             }
             playerTransitionJob = playerScope.launch {
                 songOriginProgress.snapTo(0f)
-                if (dockPlayer) prepareDockTransition(playerTransitionState, false)
+                if (!MeloXSettingsRuntime.reduceMotion) prepareDockTransition(playerTransitionState, false)
                 playerTransitionState.animateTo(
                     targetState = false,
                     animationSpec = playerCloseFractionSpec(),
                 )
             }
         }
+    }
+    val closePlayer: () -> Unit = close@{
+        if (playerClosingIntent && playerTransitionJob?.isActive == true) return@close
+        if (!MeloXSettingsRuntime.reduceMotion && playerOrigin.matches(playbackState.mediaId) &&
+            playerOrigin.recordedGeneration != playerOrigin.captureGeneration &&
+            playerTransitionState.currentState && playerTransitionTargetOpen) {
+            // Keep the full player mounted until the underlying card has drawn.
+            // A new island intent or gesture can still interrupt this wait.
+            playerClosingIntent = true
+            playerTransitionJob?.cancel()
+            playerTransitionJob = playerScope.launch {
+                withTimeoutOrNull(180L) {
+                    while (playerOrigin.recordedGeneration != playerOrigin.captureGeneration &&
+                        playerOrigin.matches(playbackState.mediaId)) withFrameNanos { }
+                }
+                playerClosingIntent = false
+                finishPlayerClose()
+            }
+        } else finishPlayerClose()
     }
     // ★ 帧率：播放页转场（morph）**全程锁定高刷**（2026-10-16 修「120-60-120」）。
     //   症状：点开 / 收起播放页，帧率 120→60→120，中段掉到 60Hz。
@@ -1044,7 +1067,7 @@ fun MeloXApp(
         if (!television && openNowPlayingRequest > handledNowPlayingRequest && playbackState.hasMedia) {
             handledNowPlayingRequest = openNowPlayingRequest
                 if (playerOrigin.matches(playbackState.mediaId)) {
-                    refreshOrigin++
+                    playerOrigin.captureGeneration++
                     if (songOriginClosing || playerClosingIntent) {
                         reopenPlayer()
                         return@LaunchedEffect
@@ -1062,7 +1085,7 @@ fun MeloXApp(
             playerSettleThumpJob = null
             playerTransitionJob = playerScope.launch {
                 songOriginProgress.snapTo(0f)
-                if (dockPlayer) prepareDockTransition(playerTransitionState, true)
+                if (!MeloXSettingsRuntime.reduceMotion) prepareDockTransition(playerTransitionState, true)
                 playerTransitionState.animateTo(
                     targetState = true,
                     animationSpec = playerOpenFractionSpec(),
@@ -1375,7 +1398,7 @@ fun MeloXApp(
             val playerFullyCoversPage by remember(sharedScope, playerTransition, playbackState, fillsPlayerWindow) {
                 derivedStateOf {
                     val fromSong = playerOrigin.isSongOriginActive
-                    (!fromSong || refreshedOrigin == refreshOrigin) && playerCanOccludePage(
+                    (!fromSong || refreshedOrigin == playerOrigin.captureGeneration) && playerCanOccludePage(
                         hasMedia = playbackState.hasMedia,
                         current = playerTransitionState.currentState,
                         target = playerTransitionState.targetState,

@@ -49,6 +49,9 @@ internal class MeloXPlayerOriginState(
 ) {
     var activeOriginId by mutableStateOf<String?>(null)
         private set
+    // Observed during draw so cached display lists also re-record on resume.
+    var captureGeneration by mutableStateOf(0)
+    var recordedGeneration = -1
     var elementBackground = Color.Unspecified
     var elementOwner: String? = null
     var thumbnailOwner: String? = null
