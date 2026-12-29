@@ -56,11 +56,20 @@ internal class MeloXPlayerOriginState(
     var elementOwner: String? = null
     var thumbnailOwner: String? = null
     private var selected: MusicResourceId? = null
+    var tappedContainer: com.lladlam.melox.ui.MeloXMorphOriginSnapshot? = null
+        private set
+    var tappedArtwork: com.lladlam.melox.ui.MeloXMorphOriginSnapshot? = null
+        private set
 
     val isSongOriginActive: Boolean get() = activeOriginId != null
 
     fun beginFromSong(originId: String, track: MusicResourceId) {
+        // The shelf may center the clicked side cover while Media3 builds the queue.
+        // Freeze the tap geometry, but always measure the return destination live.
+        tappedContainer = MeloXMorphOriginRegistry.snapshot(originId)
+        tappedArtwork = MeloXMorphOriginRegistry.snapshot(songArtworkKey(originId))
         selected = track
+        captureGeneration++
         elementOwner = null
         thumbnailOwner = null
         activeOriginId = originId
@@ -83,6 +92,8 @@ internal class MeloXPlayerOriginState(
     fun clear() {
         activeOriginId = null
         selected = null
+        tappedContainer = null
+        tappedArtwork = null
         elementOwner = null
         thumbnailOwner = null
     }

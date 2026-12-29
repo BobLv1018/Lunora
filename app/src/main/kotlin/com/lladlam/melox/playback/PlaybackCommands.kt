@@ -197,6 +197,10 @@ object PlaybackCommands {
         val appContext = context.applicationContext
         val selectedIndex = selectedOccurrence?.takeIf { songs.getOrNull(it)?.id == selectedSongId }
             ?: songs.indexOfFirst { it.id == selectedSongId }
+        if (songs.isNotEmpty() && selectedIndex < 0) {
+            MeloXPlaybackNotice.show(appContext, MeloXPlaybackNotice.SELECTION_CHANGED)
+            return
+        }
         val selectedProviderTrack = songs.getOrNull(selectedIndex)?.providerTrack
         if (selectedProviderTrack != null) {
             val providerTracks = songs.mapNotNull(SearchSong::providerTrack)
@@ -232,7 +236,7 @@ object PlaybackCommands {
             val (queue, startIndex) = withContext(Dispatchers.IO) {
                 val downloads = MeloXDownloadStore.get(appContext)
                 val offline = !MeloXNetworkAvailability.isOnline(appContext)
-                val start = selectedIndex.takeIf { it in selection.indices } ?: 0
+                val start = selectedIndex
                 val playable = selection.withIndex().filter { (_, song) -> !offline || downloads.contains(song.id) }
                 if (playable.isEmpty()) throw IOException("离线状态下没有可播放的已下载歌曲")
                 val selected = playable.indexOfFirst { it.index >= start }.coerceAtLeast(0)

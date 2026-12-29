@@ -142,6 +142,8 @@ import com.lladlam.melox.core.network.NeteaseMusicOperationsClient
 import com.lladlam.melox.core.network.NeteaseUniversalSearchClient
 import com.lladlam.melox.playback.PlaybackCommands
 import com.lladlam.melox.playback.ProviderPlaybackCommands
+import com.lladlam.melox.playback.selectedTrackIndex
+import com.lladlam.melox.playback.MeloXPlaybackNotice
 import com.lladlam.melox.ui.MeloXBottomContentClearance
 import com.lladlam.melox.ui.animation.MeloXMotion
 import com.lladlam.melox.ui.animation.MeloXPageSpec
@@ -398,7 +400,7 @@ fun SearchScreen(
     // 连接。首屏内随 offset 从 0→1 收缩；越过首屏（index>0）后强制保持折叠、不回弹。
     val density = LocalDensity.current
     val collapseDistancePx = with(density) { 120.dp.toPx() }
-    val listState = rememberLazyListState()
+    val listState = androidx.compose.runtime.key(source, kind, query, providerSearchPage) { rememberLazyListState() }
     // ⚠⚠ 这里**故意不** `by` 展开成 Float：折叠进度随滚动每帧变化，一旦在 SearchScreen
     //   主体的组合期读取，整个页面（含下方结果列表 `Box(weight(1f))`）就会每帧重组 ——
     //   滚动时的稳定掉帧源。改为把 State 对象往下传给独立的 [SearchCollapsingTitle]，
@@ -449,6 +451,10 @@ fun SearchScreen(
         if (lxId != null) return@LaunchedEffect
         val requestKey = listOf(searchRevision, accounts, query, kind, source, unifiedEnabled, unifiedSources, searchTrigger, selectedPlugin, providerSearchPage, pluginGeneration, neteasePluginSearchEnabled)
         if (loadedSearch == requestKey) return@LaunchedEffect
+        // Artwork extraction and tag edits refresh the same page. Keep its measured
+        // rows mounted so an in-progress transition still has a return destination.
+        val refreshLocal = source == MusicSource.Local && kind == MeloXSearchKind.Songs &&
+            providerSongs.isNotEmpty() && loadedSearch?.drop(1) == requestKey.drop(1)
         // A → clear → A or A → B → A must not reuse a marker for cleared results.
         loadedSearch = null
         loading = false
@@ -473,7 +479,7 @@ fun SearchScreen(
         if (!skipSearchDebounce && source != MusicSource.Local) delay(290)
         else if (!skipSearchDebounce && keyword.isNotEmpty()) delay(90)
         skipSearchDebounce = false
-        loading = true
+        loading = !refreshLocal
         error = null
 
         val linkedId = if (source == MusicSource.Netease) parseSongLink(keyword) else null
@@ -514,7 +520,7 @@ fun SearchScreen(
                             )
                         }
                     }.onSuccess { result ->
-                        providerSongs = result.aggregated.mapNotNull { it.recommendation?.track }.ifEmpty { result.tracks }
+                        providerSongs = searchPlaybackResults(source, result)
                         unifiedFailures = result.failures
                         providerSearchHasMore = result.pages.values.any { it.hasMore }
                     }.onFailure { failure ->
@@ -1529,6 +1535,15 @@ internal fun ProviderSearchSongResults(
     val layout = rememberShelfLayout(if (locatePlaying) "provider-detail" else "search-songs", state, defaults = if (locatePlaying) emptyList() else listOf("tracks"))
     val display = values.isNotEmpty() && values.all { it.id.sourceId.builtIn != null }
     val flow = display && "tracks" in layout.cards
+    // A press can span a rescan, reordering or replacing a row before pointer-up.
+    val currentValues by androidx.compose.runtime.rememberUpdatedState(values)
+    val currentPlay by androidx.compose.runtime.rememberUpdatedState(onPlay)
+    val playDisplayed: (Int) -> Unit = { index ->
+        val target = values.getOrNull(index)?.id
+        val resolved = target?.let { selectedTrackIndex(currentValues, it, index) } ?: -1
+        if (resolved >= 0) currentPlay(resolved)
+        else MeloXPlaybackNotice.show(context, MeloXPlaybackNotice.SELECTION_CHANGED)
+    }
     val converted = remember(flow, values) { if (flow) values.map(MeloXLegacyUiBridge::track) else emptyList() }
     LazyColumn(
         state = state,
@@ -1557,7 +1572,7 @@ internal fun ProviderSearchSongResults(
         if (values.isEmpty()) {
             item { SearchEmptyInline(stringResource(R.string.search_no_songs)) }
         } else {
-            if (flow) trackFlow(layout, converted, "search-provider", onPlay)
+            if (flow) trackFlow(layout, converted, "search-provider", playDisplayed)
             else if (display) item("display-style") { ListPresentation(layout, values.size) }
             if (!flow) itemsIndexed(values, key = { index, track -> "provider:$index:${track.id.sourceId.value}:${track.id.value}" }) { index, track ->
                 val canPlay = track.id.sourceId.builtIn != null || providerDownloads.isDownloaded(track.id) ||
@@ -1566,7 +1581,7 @@ internal fun ProviderSearchSongResults(
                     song = MeloXLegacyUiBridge.track(track),
                     canPlay = canPlay,
                     isCurrent = index == playingIndex,
-                    onPlay = { onPlay(index) },
+                    onPlay = { playDisplayed(index) },
                     onMore = { actionTrack = track },
                     endAction = if (providers[track.id.sourceId]?.let { it is com.lladlam.melox.core.music.provider.DownloadCapability && (it.sourceId.builtIn != null || it.supports(com.lladlam.melox.core.music.provider.MusicCapability.Download)) } == true) MeloXSwipeAction(stringResource(R.string.search_download_local), MeloXSymbol.Download, Color(0xFF0EA5E9)) {
                         providerDownloads.start(track)
@@ -1690,7 +1705,7 @@ internal fun SearchSwipeSongRow(
     canPlay: Boolean = true,
 ) {
     val context = LocalContext.current
-    val originId = remember(song.id, song.providerTrack?.id) { "search-song-${java.util.UUID.randomUUID()}" }
+    val originId = rememberSaveable(song.id, song.providerTrack?.id) { "search-song-${java.util.UUID.randomUUID()}" }
     val play = songPlayerClick(originId, song, onPlay)
     MeloXSwipeActionRow(
         startActions = if (canPlay) listOf(
@@ -2268,4 +2283,12 @@ private fun SearchCollapsingTitle(collapseProgress: () -> Float) {
             lerp(SearchTitleGapExpanded, SearchTitleGapCollapsed, progress),
         ),
     )
+}
+
+internal fun searchPlaybackResults(source: MusicSource, result: UnifiedMusicService.SearchResult): List<MusicTrack> {
+    val recommended = result.aggregated.mapNotNull { it.recommendation?.track }.ifEmpty { result.tracks }
+    if (source != MusicSource.Local) return recommended
+    // Two local recordings may have identical tags and still be different files.
+    val files = result.tracks.filter { it.id.sourceId.builtIn == MusicSource.Local }
+    return (files + recommended).distinctBy { it.id }
 }

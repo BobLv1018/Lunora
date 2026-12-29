@@ -18,6 +18,7 @@ object MeloXPlaybackNotice {
     private const val TAG = "MeloXPlaybackNotice"
     private const val THROTTLE_MS = 3_000L
 
+    const val SELECTION_CHANGED = "列表已更新，请重新选择歌曲"
     const val EMPTY_QUEUE = "这个列表还没有歌曲"
     const val NO_SOURCE = "没有找到可播放的音源"
     const val OFFLINE_NO_DOWNLOADS = "离线状态下没有可播放的已下载歌曲"

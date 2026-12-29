@@ -97,12 +97,10 @@ class LocalProvider(context: Context) : MusicProvider, SearchCapability, Playbac
     }
 
     override suspend fun resolvePlayback(track: MusicTrack, quality: AudioQualityTier): PlaybackResolution {
-        val metadata = track.providerMetadata as? ProviderTrackMetadata.Local
-            ?: repository.track(track.id.value)?.let { ProviderTrackMetadata.Local(it.contentUri, it.fileKey) }
-            ?: return PlaybackResolution.Unavailable("本地歌曲记录不存在")
-        if (metadata.contentUri.isBlank()) return PlaybackResolution.Unavailable("本地歌曲 URI 为空")
+        val uri = localPlaybackContentUri(track) { repository.track(it)?.contentUri }
+            ?: return PlaybackResolution.Unavailable("本地歌曲文件已失效，请重新扫描曲库")
         return PlaybackResolution.Playable(
-            url = metadata.contentUri,
+            url = uri,
             requestedQuality = quality,
             actualQuality = quality,
         )
@@ -484,3 +482,13 @@ internal fun LocalTrackRecord.toMusicTrack(): MusicTrack = MusicTrack(
         availability = com.lladlam.melox.core.music.model.TrackAvailability.Playable,
         providerMetadata = ProviderTrackMetadata.Local(contentUri = contentUri, fileKey = fileKey),
     )
+
+/** Restored queues may omit the URI or carry stale metadata. Only open the selected file. */
+internal fun localPlaybackContentUri(track: MusicTrack, lookup: (String) -> String?): String? {
+    if (track.id.sourceId.builtIn != MusicSource.Local) return null
+    val key = track.id.value
+    fun matches(uri: String) = uri.startsWith("content://") && localFileKey(uri) == key
+    val embedded = track.providerMetadata as? ProviderTrackMetadata.Local
+    if (embedded != null && embedded.fileKey == key && matches(embedded.contentUri)) return embedded.contentUri
+    return lookup(key)?.takeIf(::matches)
+}

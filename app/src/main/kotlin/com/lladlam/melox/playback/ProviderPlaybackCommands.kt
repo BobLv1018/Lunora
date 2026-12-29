@@ -34,7 +34,7 @@ object ProviderPlaybackCommands {
         startPositionMs: Long = C.TIME_UNSET,
         onFailure: ((Throwable) -> Unit)? = null,
     ) {
-        playQueueAt(context, tracks, tracks.indexOfFirst { it.id == selectedTrackId }, startPositionMs, onFailure)
+        playQueueAt(context, tracks, selectedTrackIndex(tracks, selectedTrackId), startPositionMs, onFailure)
     }
 
     internal fun playQueueAt(
@@ -71,7 +71,11 @@ object ProviderPlaybackCommands {
             MeloXPlaybackNotice.show(appContext, MeloXPlaybackNotice.EMPTY_QUEUE)
             return
         }
-        val originalSelection = selectedIndex?.let { it.takeIf { index -> index in tracks.indices } ?: 0 }
+        if (selectedIndex != null && selectedIndex !in tracks.indices) {
+            MeloXPlaybackNotice.show(appContext, MeloXPlaybackNotice.SELECTION_CHANGED)
+            return
+        }
+        val originalSelection = selectedIndex
         val keepCurrent = originalSelection != null && startPositionMs == C.TIME_UNSET &&
             PlaybackCommands.keepCurrentTrack(tracks[originalSelection].id, scriptId)
         if (keepCurrent && !fixedOrder) return
@@ -246,3 +250,7 @@ internal fun MusicQuality.toCommonTier(): AudioQualityTier = when (this) {
 }
 
 internal fun normalizedQueueDurationMs(durationMs: Long?): Long = durationMs?.coerceAtLeast(0L) ?: 0L
+
+/** Positions are only hints. Rebind a refreshed list by source and resource, never by title. */
+internal fun selectedTrackIndex(tracks: List<MusicTrack>, id: MusicResourceId, hint: Int = -1): Int =
+    if (tracks.getOrNull(hint)?.id == id) hint else tracks.indexOfFirst { it.id == id }

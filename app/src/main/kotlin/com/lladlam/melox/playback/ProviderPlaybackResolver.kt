@@ -424,6 +424,8 @@ class ProviderPlaybackResolver(
                 message: String,
                 membershipFailure: Boolean,
             ): ResolvedRequest {
+                // A missing local file must not silently turn into a different recording.
+                if (source == MusicSource.Local) throw IOException(message)
                 val fallback = runCatching {
                     fallbackChain.resolve(track, quality, membershipFailure)
                 }.onFailure { Log.w(TAG, "Playback fallback failed", it) }

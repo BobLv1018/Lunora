@@ -789,8 +789,11 @@ fun MeloXApp(
             }
         }
     }
+    var waitingForSelection by remember { mutableStateOf<String?>(null) }
     val openPlayerFromSong: (String, com.lladlam.melox.core.music.model.MusicResourceId) -> Unit = { originId, track ->
         playerOrigin.beginFromSong(originId, track)
+        val request = java.util.UUID.randomUUID().toString()
+        waitingForSelection = request
         songOriginClosing = false
         songOriginSettledOpen = false
         playerClosingIntent = false
@@ -804,11 +807,13 @@ fun MeloXApp(
             }
             songOriginProgress.snapTo(0f)
             // Wait for the selected queue item, even when an older track is still playing.
-            val ready = withTimeoutOrNull(3500L) {
+            // Controller acquisition alone can take 8s on a cold service.
+            val ready = withTimeoutOrNull(10_000L) {
                 androidx.compose.runtime.snapshotFlow {
                     playbackState.hasMedia && playerOrigin.matches(playbackState.mediaId)
                 }.first { it }
             } == true
+            if (waitingForSelection == request) waitingForSelection = null
             // A cached track can become ready in this same frame. Give the selected
             // card one draw pass before mounting the overlay, without blocking the UI.
             if (ready && !MeloXSettingsRuntime.reduceMotion && playerOrigin.elementOwner != originId) {
@@ -837,7 +842,13 @@ fun MeloXApp(
                 songOriginSettledOpen = false
                 playerTransitionTargetOpen = false
                 playerOrigin.clear()
-                if (ready) openPlayerFromMiniPlayer() else playerTransitionState.snapTo(false)
+                if (ready && playbackState.hasMedia && com.lladlam.melox.playback.PlaybackTrackIdentity.decode(playbackState.mediaId.orEmpty()) == track) {
+                    openPlayerFromMiniPlayer()
+                } else playerTransitionState.snapTo(false)
+            }
+        }.also { job ->
+            job.invokeOnCompletion {
+                if (waitingForSelection == request) waitingForSelection = null
             }
         }
     }
@@ -1099,11 +1110,11 @@ fun MeloXApp(
     }
 
     var hasConnectedMedia by remember { mutableStateOf(false) }
-    LaunchedEffect(playbackState.hasMedia) {
+    LaunchedEffect(playbackState.hasMedia, waitingForSelection) {
         if (playbackState.hasMedia) hasConnectedMedia = true
         // Initial service reconnection has an empty UI snapshot. It must not
         // close a restored player before the real queue/metadata arrives.
-        if (!playbackState.hasMedia && hasConnectedMedia) {
+        if (!playbackState.hasMedia && hasConnectedMedia && waitingForSelection == null) {
             playerTransitionJob?.cancel()
             playerSettleThumpJob?.cancel()
             playerTransitionTargetOpen = false

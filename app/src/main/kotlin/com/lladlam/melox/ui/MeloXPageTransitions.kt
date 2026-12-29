@@ -1081,9 +1081,12 @@ internal fun MeloXSongOriginPlayerHost(
     val elementGeomOut = remember { FloatArray(7) }
     val closingNow = closing()
     // Freeze both origins together per direction, including any scroll since opening.
-    val cachedOrigin = remember(originId, closingNow) { MeloXMorphOriginRegistry.snapshot(originId) }
+    val cachedOrigin = remember(originId, closingNow) {
+        owner.tappedContainer?.takeUnless { closingNow } ?: MeloXMorphOriginRegistry.snapshot(originId)
+    }
     val artworkOrigin = remember(originId, closingNow) {
-        originId?.let { MeloXMorphOriginRegistry.snapshot(songArtworkKey(it)) }
+        owner.tappedArtwork?.takeUnless { closingNow }
+            ?: originId?.let { MeloXMorphOriginRegistry.snapshot(songArtworkKey(it)) }
     }
     val poster = cachedOrigin != null && artworkOrigin != null &&
         isSongPoster(cachedOrigin.rectInRoot, artworkOrigin.rectInRoot)

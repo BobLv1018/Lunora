@@ -329,7 +329,9 @@ private fun Cover(url: String?, title: String, modifier: Modifier) {
 // visible covers are composed, even when the collection spans thousands of songs.
 internal data class ShelfEntry(val id: String, val title: String, val subtitle: String,
                                val image: String?, val song: SearchSong? = null)
-internal fun SearchSong.shelfEntry() = ShelfEntry(providerTrack?.id?.value ?: id.toString(), name, artists, artworkUrl, this)
+internal fun SearchSong.shelfEntry() = ShelfEntry(
+    providerTrack?.id?.let { it.sourceId.value + ":" + it.value } ?: id.toString(), name, artists, artworkUrl, this,
+)
 
 @Composable
 private fun defaultCoverState(entries: List<ShelfEntry>, prefix: String): LazyListState {
