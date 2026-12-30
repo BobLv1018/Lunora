@@ -1,5 +1,11 @@
 # Lunora 项目地图
 
+## 0.10.46 · 2026-12-30
+
+EnhancedLrc 解析增强 LRC 的绝对逐字时间。NeteaseLyricParser.parseLrc 负责行偏移和重复段，LrcLib 保留空行。LyricTimelineProcessor 在建立时钟前兼容仍带时间码的旧缓存，不改用户原文件。
+
+MeloXPlayerShell 在手机上复用经典播放器的单个唱片节点和队列、歌词等详情页。PhoneCoverLayout 在安全区内计算竖屏布局，沉浸封面允许图片向上延伸到状态栏。专辑详情由 MeloXCollectionHero 分流到 AlbumHero，取色共用 ArtworkDynamicPaletteProvider，歌单继续使用原背景。
+
 ## 0.10.45 · 2026-12-30
 
 MeloXLanSession 统一安排一起听。LanCastGroup 从播放器分发解码音频，MiPlaySession 由小米服务镜像同一播放器输出。只在妙播连接确认后解除当前局域网投放的静音，混合播放时保持两个会话。普通投放在接收组激活后才断开妙播。MeloXLanTogetherCoordinator 的网易云队列同步仍然独立。

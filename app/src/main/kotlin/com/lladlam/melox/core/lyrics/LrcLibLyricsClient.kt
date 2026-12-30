@@ -70,27 +70,20 @@ class LrcLibLyricsClient(
      * stretch where nothing is being sung.
      */
     private fun parseLrc(raw: String): LyricsDocument {
-        val lines = raw.lines().mapNotNull { line ->
-            val match = LRC_LINE.find(line) ?: return@mapNotNull null
-            val minutes = match.groupValues[1].toLong()
-            val seconds = match.groupValues[2].toLong()
-            val fraction = match.groupValues[3].padEnd(3, '0').take(3).toLong()
-            LyricLine(
-                timeMs = minutes * 60_000 + seconds * 1_000 + fraction,
-                text = match.groupValues[4].trim(),
-                timingKind = LyricTimingKind.LineSynchronized,
-            )
-        }
+        val lines = NeteaseLyricParser.parseLrc(raw, keepEmpty = true)
         return LyricsDocument(
             lines = lines,
             source = LyricSource.Local,
-            quality = if (lines.isEmpty()) LyricQuality.Fallback else LyricQuality.LineSynchronized,
+            quality = when {
+                lines.isEmpty() -> LyricQuality.Fallback
+                lines.any { it.syllables.isNotEmpty() } -> LyricQuality.WordSynchronized
+                else -> LyricQuality.LineSynchronized
+            },
             pseudoTimingAllowed = false,
         )
     }
 
     private companion object {
-        val LRC_LINE = Regex("\\[(\\d{1,2}):(\\d{2})[.:](\\d{2,3})](.*)")
         const val USER_AGENT = "MeloX (https://github.com/MeloX-Third/MeloX-Android)"
     }
 }

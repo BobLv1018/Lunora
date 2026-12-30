@@ -188,11 +188,19 @@ fun MeloXIOSNowPlayingSharedHost(
     val context = LocalContext.current.applicationContext
     val window = rememberMeloXWindowInfo()
     val widePage = window.isLandscape && window.supportsPlayerTwoPane
-    val classicShell = MeloXSettingsRuntime.playerShell == MeloXPlayerShell.Classic
-    val pagePreference = if (classicShell) "playback_last_classic_page" else if (widePage) "playback_last_wide_page" else "playback_last_page"
+    val shell = MeloXSettingsRuntime.playerShell
+    // Phone layouts reuse the classic detail panels and one shared artwork target.
+    // Keep tablet controls and idle lyrics in the existing wide player.
+    val classicShell = shell.usesClassicScene(window.deviceProfile, LocalLunoraViewport.current?.tabletRail == true)
+    val pagePreference = when {
+        classicShell && shell.isCoverLayout -> "playback_last_cover_page"
+        classicShell -> "playback_last_classic_page"
+        widePage -> "playback_last_wide_page"
+        else -> "playback_last_page"
+    }
     val initialPage = if (widePage && !classicShell) MeloXNowPlayingPage.Lyrics else MeloXNowPlayingPage.Artwork
     val rememberPlayerPage = MeloXSettingsPreferences.boolean(context, "playback_remember_page", true)
-    var page by androidx.compose.runtime.saveable.rememberSaveable(rememberPlayerPage, classicShell) {
+    var page by androidx.compose.runtime.saveable.rememberSaveable(rememberPlayerPage, shell) {
         mutableStateOf(
             if (rememberPlayerPage) runCatching {
                 MeloXNowPlayingPage.valueOf(
@@ -734,7 +742,7 @@ fun MeloXIOSNowPlayingSharedHost(
         }
         when {
             showComments -> toggleComments()
-            MeloXSettingsRuntime.playerShell == MeloXPlayerShell.Classic && page != MeloXNowPlayingPage.Artwork -> {
+            classicShell && page != MeloXNowPlayingPage.Artwork -> {
                 transitionSourcePage = page
                 page = MeloXNowPlayingPage.Artwork
                 if (rememberPlayerPage) MeloXSettingsPreferences.setString(context, pagePreference, page.name)
@@ -1496,7 +1504,7 @@ fun MeloXIOSNowPlayingSharedHost(
             }
 
             // Keep the artwork outside the shell's clip, above the expanding backdrop.
-            if (MeloXSettingsRuntime.playerShell != MeloXPlayerShell.Classic) {
+            if (!classicShell) {
                 SharedArtworkDestination(
                     headerMotion = headerMotion,
                     state = state,

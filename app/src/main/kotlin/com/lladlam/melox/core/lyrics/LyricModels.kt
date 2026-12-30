@@ -204,32 +204,44 @@ object NeteaseLyricParser {
                     romanizationSyllables = romanizationLine?.syllables.orEmpty(),
                 )
             },
+            quality = if (yrcLines.isEmpty() && primary.any { it.syllables.isNotEmpty() }) {
+                LyricQuality.WordSynchronized
+            } else LyricQuality.Fallback,
         )
     }
 
-    fun parseLrc(source: String): List<LyricLine> {
+    fun parseLrc(source: String, keepEmpty: Boolean = false): List<LyricLine> {
+        val shifts = java.util.IdentityHashMap<LyricLine, Long>()
         val result = mutableListOf<LyricLine>()
         val offset = Regex("""(?im)^\s*\[offset\s*:\s*([+-]?\d+)\s*]""")
             .find(source.removePrefix("\uFEFF"))?.groupValues?.get(1)?.toIntOrNull() ?: 0
         for (raw in source.lineSequence()) {
             val matches = lrcTimestamp.findAll(raw).toList()
-            if (matches.isEmpty()) continue
-            val text = raw.substring(matches.last().range.last + 1).trim()
-            if (text.isBlank()) continue
-
-            for (match in matches) {
-                val minutes = match.groupValues[1].toLongOrNull() ?: continue
-                val seconds = match.groupValues[2]
-                    .replace(':', '.')
-                    .toDoubleOrNull() ?: continue
-                result += LyricLine(
-                    timeMs = (kotlin.math.round((minutes * 60.0 + seconds) * 1000.0).toLong() - offset).coerceAtLeast(0),
+            val text = raw.substring(matches.lastOrNull()?.range?.last?.plus(1) ?: 0).trim()
+            if (text.isBlank() && !keepEmpty) continue
+            val times = if (matches.isEmpty()) {
+                listOf(EnhancedLrc.leadingTime(text) ?: continue)
+            } else matches.mapNotNull { match ->
+                val minutes = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                val seconds = match.groupValues[2].replace(':', '.').toDoubleOrNull() ?: return@mapNotNull null
+                kotlin.math.round((minutes * 60.0 + seconds) * 1000.0).toLong()
+            }
+            for (time in times) {
+                val line = LyricLine(
+                    timeMs = (time - offset).coerceAtLeast(0),
                     timingKind = LyricTimingKind.LineSynchronized,
                     text = text,
                 )
+                if ('<' in text) shifts[line] = time - times.first() - offset
+                result += line
             }
         }
-        return inferDurations(result.sortedBy { it.timeMs })
+        val sorted = result.sortedBy { it.timeMs }
+        val timed = inferDurations(sorted)
+        if (shifts.isEmpty()) return timed
+        return timed.mapIndexedNotNull { index, line ->
+            EnhancedLrc.decode(line, shifts[sorted[index]] ?: 0L).takeIf { keepEmpty || it.text.isNotBlank() }
+        }.sortedBy { it.timeMs }
     }
 
     fun parseYrc(source: String): List<LyricLine> {

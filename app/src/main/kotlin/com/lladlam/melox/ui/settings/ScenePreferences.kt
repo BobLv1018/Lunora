@@ -5,8 +5,12 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,11 +19,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lladlam.melox.ui.artwork.MoonlitCover
 import com.lladlam.melox.ui.glass.MeloXGlassToggle
 import com.lladlam.melox.ui.glass.MeloXIosListRow
 import com.lladlam.melox.ui.glass.MeloXSettingsDropdown
@@ -34,16 +43,21 @@ import kotlin.math.roundToInt
 @Composable
 internal fun RecordPreferences() {
     val context = LocalContext.current
+    val shell = MeloXSettingsRuntime.playerShell
     val style = recordStyle()
+    val select: (MeloXPlayerShell) -> Unit = {
+        if (it != shell) MeloXSettingsPreferences.setString(context, "player_shell", it.name)
+    }
     SettingsGlassGroup {
         MeloXSettingsDropdown(
             title = "播放器布局",
-            selected = MeloXSettingsRuntime.playerShell,
-            items = listOf(MeloXPlayerShell.AppleMusic to "沉浸式", MeloXPlayerShell.Classic to "经典"),
-            onSelected = { MeloXSettingsPreferences.setString(context, "player_shell", it.name) },
+            selected = shell,
+            items = MeloXPlayerShell.entries.map { it to it.title },
+            onSelected = select,
             grouped = true,
         )
-        MeloXSettingsDropdown(
+        PhoneCoverChoices(shell, select)
+        if (!shell.isCoverLayout) MeloXSettingsDropdown(
             title = "唱片样式", selected = style,
             items = RecordStyle.entries.map { it to it.title },
             onSelected = { MeloXSettingsPreferences.setString(context, RECORD_STYLE, it.name) },
@@ -52,7 +66,8 @@ internal fun RecordPreferences() {
         if (style != RecordStyle.Cover) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                RecordArtwork(null, Modifier.size(70.dp), playing = false, preview = true, style = style)
+                RecordArtwork(null, Modifier.size(70.dp), playing = false, preview = true, style = style,
+                    placeholder = remember { MoonlitCover() })
                 Text(if (MeloXSettingsRuntime.reduceMotion || !MeloXSettingsRuntime.artworkMotionEnabled)
                     "当前已减少动态效果或关闭封面动画，唱片保持静止。"
                     else "播放时渐渐转动，暂停后缓缓停下。进入歌词页会自动收起外圈。",
@@ -65,6 +80,88 @@ internal fun RecordPreferences() {
                 PreferenceFloatSlider(context, "旋转周期", RECORD_PERIOD, 22f, 8f..48f, 19) {
                     "${it.roundToInt()} 秒 / 圈"
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneCoverChoices(selected: MeloXPlayerShell, select: (MeloXPlayerShell) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Text("手机竖屏 · 封面布局", color = colors.onSurfaceVariant, fontSize = 13.sp,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (layout in MeloXPlayerShell.entries) {
+            if (!layout.isCoverLayout) continue
+            val active = selected == layout
+            val shape = RoundedCornerShape(16.dp)
+            Column(
+                Modifier.weight(1f).clip(shape)
+                    .background(if (active) colors.primary.copy(.11f) else colors.onSurface.copy(.04f))
+                    .then(if (active) Modifier.border(1.5.dp, colors.primary, shape) else Modifier)
+                    .selectable(active, role = Role.RadioButton, onClick = { select(layout) })
+                    .padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CoverLayoutSample(layout)
+                Text(layout.title, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center,
+                    color = if (active) colors.primary else colors.onSurface,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    }
+    if (selected.isCoverLayout) {
+        val hint = when (selected) {
+            MeloXPlayerShell.Standard -> "方形封面下方显示当前歌词。"
+            MeloXPlayerShell.ImmersiveCover -> "封面铺满上方，向下渐变到歌曲信息。"
+            else -> "黑胶随音乐转动，可在下方调整转速。"
+        }
+        Text(hint + "切回沉浸式或经典后恢复原唱片样式。", color = colors.onSurfaceVariant,
+            fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+    }
+}
+
+/** Static local artwork keeps the three previews independent of playback and the network. */
+@Composable
+private fun CoverLayoutSample(layout: MeloXPlayerShell) {
+    val immersive = layout == MeloXPlayerShell.ImmersiveCover
+    val vinyl = layout == MeloXPlayerShell.Vinyl
+    val sleeve = remember(layout) { MoonlitCover(if (immersive) "D" else if (vinyl) "C" else "A") }
+    val base = when {
+        immersive -> Color(0xff15555a)
+        vinyl -> Color(0xff75433b)
+        else -> Color(0xff383562)
+    }
+    Box(Modifier.width(52.dp).aspectRatio(.55f).clip(RoundedCornerShape(8.dp))
+        .background(Brush.verticalGradient(listOf(base, Color(0xff141426))))) {
+        when {
+            immersive -> Box(Modifier.fillMaxWidth().fillMaxHeight(.7f)) {
+                Image(sleeve, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                    0.45f to Color.Transparent, 1f to base)))
+            }
+            vinyl -> RecordArtwork(null, Modifier.offset(7.dp, 20.dp).fillMaxWidth().aspectRatio(1f),
+                playing = false, preview = true, style = RecordStyle.Vinyl, placeholder = sleeve)
+            else -> Image(sleeve, null, Modifier.padding(horizontal = 5.dp).offset(y = 18.dp)
+                .fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp)))
+        }
+        Column(Modifier.align(if (immersive) Alignment.BottomStart else Alignment.TopStart)
+            .padding(start = 6.dp, top = 8.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Spacer(Modifier.size(26.dp, 2.dp).background(Color.White))
+            Spacer(Modifier.size(16.dp, 1.dp).background(Color.White.copy(.6f)))
+        }
+        if (layout == MeloXPlayerShell.Standard) {
+            Spacer(Modifier.offset(6.dp, 66.dp).size(32.dp, 1.dp).background(Color.White.copy(.7f)))
+        }
+        Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(.32f))) {
+                Spacer(Modifier.fillMaxWidth(.4f).fillMaxHeight().background(Color.White))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                repeat(2) { Spacer(Modifier.size(1.5.dp, 5.dp).background(Color.White)) }
             }
         }
     }

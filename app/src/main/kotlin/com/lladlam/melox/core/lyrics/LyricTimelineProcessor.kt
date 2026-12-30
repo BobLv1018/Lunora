@@ -5,15 +5,20 @@ package com.lladlam.melox.core.lyrics
  * event-driven timeline queries without depending on Android or Compose clocks.
  */
 object LyricTimelineProcessor {
-    const val Version = 1
+    const val Version = 2
     private const val DefaultLastLineDurationMs = 3_000L
 
     fun process(document: LyricsDocument): LyricsDocument {
         if (document.isUnsynchronized) return document
         if (document.lines.isEmpty()) return document
-        val sorted = document.lines.withIndex()
+        var restoredWords = false
+        val sorted = document.lines.asSequence().map { line ->
+            EnhancedLrc.restore(line).also {
+                if (it !== line && it.syllables.isNotEmpty()) restoredWords = true
+            }
+        }.withIndex()
             .sortedWith(compareBy<IndexedValue<LyricLine>> { it.value.timeMs.coerceAtLeast(0L) }.thenBy { it.index })
-            .map(IndexedValue<LyricLine>::value)
+            .map(IndexedValue<LyricLine>::value).toList()
         val lines = sorted.mapIndexed { index, line ->
             val start = line.timeMs.coerceAtLeast(0L)
             val nextStart = sorted.getOrNull(index + 1)?.timeMs?.coerceAtLeast(start)
@@ -42,7 +47,11 @@ object LyricTimelineProcessor {
                 }.sortedBy(LyricAccompaniment::timeMs),
             )
         }
-        return if (lines == document.lines) document else document.copy(lines = lines)
+        if (lines == document.lines) return document
+        return document.copy(
+            lines = lines,
+            quality = if (restoredWords) maxOf(document.quality, LyricQuality.WordSynchronized) else document.quality,
+        )
     }
 
     fun lineIndexAt(

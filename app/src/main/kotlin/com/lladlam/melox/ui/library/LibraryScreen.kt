@@ -1034,7 +1034,6 @@ fun LibraryScreen(
                                     selectedArtist = null
                                     showLocalRecommendations = false
                                     albumOrigin = null
-                                    albumOrigin = null
                                     selectedAlbum = filteredSavedAlbums.getOrNull(index)
                                 },
                             )
@@ -2777,6 +2776,7 @@ private fun MeloXPlaylistDetailScreen(
     var isOwnedPlaylist by remember(initialPlaylist.id) { mutableStateOf<Boolean?>(null) }
     var currentUserId by remember(initialPlaylist.id) { mutableStateOf<Long?>(null) }
     var savingPlaylist by remember(initialPlaylist.id) { mutableStateOf(false) }
+    var albumDate by rememberSaveable(initialPlaylist.id, providerAlbum?.releaseDate) { mutableStateOf(providerAlbum?.releaseDate) }
     var palette by remember(initialPlaylist.coverUrl) {
         mutableStateOf(MeloXDetailPaletteProvider.cached(initialPlaylist.coverUrl) ?: MeloXDetailPalette.LightFallback)
     }
@@ -2853,12 +2853,14 @@ private fun MeloXPlaylistDetailScreen(
             runCatching {
                 withContext(Dispatchers.IO) { capability.loadAllAlbumTracks(providerAlbum) }
             }.onSuccess { album ->
+                albumDate = album.summary.releaseDate ?: providerAlbum.releaseDate
                 detail = NeteasePlaylistDetail(
                     summary = initialPlaylist.copy(
-                        name = album.summary.title,
-                        coverUrl = album.summary.artworkUrl,
+                        name = album.summary.title.ifBlank { initialPlaylist.name },
+                        coverUrl = album.summary.artworkUrl?.takeIf(String::isNotBlank)
+                            ?: initialPlaylist.coverUrl ?: album.tracks.firstNotNullOfOrNull { it.artworkUrl },
                         trackCount = album.tracks.size,
-                        creatorName = album.summary.artists.joinToString(" / ") { it.name },
+                        creatorName = album.summary.artists.joinToString(" / ") { it.name }.ifBlank { initialPlaylist.creatorName },
                     ),
                     songs = album.tracks.map(MeloXLegacyUiBridge::track),
                 )
@@ -2866,6 +2868,7 @@ private fun MeloXPlaylistDetailScreen(
         } else if (albumId != null) {
             runCatching { albumClient.albumDetail(albumId) }
                 .onSuccess { album ->
+                    albumDate = album.album.releaseDate
                     detail = NeteasePlaylistDetail(
                         summary = NeteasePlaylistSummary(
                             id = album.album.id,
@@ -2995,12 +2998,17 @@ private fun MeloXPlaylistDetailScreen(
         displayed.creatorUserId != null && displayed.creatorUserId == currentUserId
     }
 
-    LaunchedEffect(displayed.coverUrl) {
-        palette = MeloXDetailPaletteProvider.paletteFor(displayed.coverUrl)
+    val albumStyle = if (isAlbum) {
+        rememberAlbumStyle(displayed, albumDate, songs, collectionSource == MusicSource.Local)
+    } else {
+        LaunchedEffect(displayed.coverUrl) {
+            palette = MeloXDetailPaletteProvider.paletteFor(displayed.coverUrl)
+        }
+        null
     }
 
-    val foreground = if (palette.prefersDarkAppearance) Color.White else Color.Black
-    val secondary = foreground.copy(alpha = 0.48f)
+    val foreground = if (albumStyle?.dark ?: palette.prefersDarkAppearance) Color.White else Color.Black
+    val secondary = foreground.copy(alpha = if (isAlbum) .68f else .48f)
     val orderedSongs = remember(songs, sortMode) {
         when (sortMode) {
             MeloXPlaylistSortMode.Original -> songs
@@ -3122,28 +3130,21 @@ private fun MeloXPlaylistDetailScreen(
         onRefresh = { scope.launch { refreshPlaylist() } },
         modifier = sharedContainerModifier
             .fillMaxSize()
-            .background(if (palette.prefersDarkAppearance) Color(0xFF121212) else Color(0xFFF2F2F7)),
+            .background(albumStyle?.base ?: if (palette.prefersDarkAppearance) Color(0xFF121212) else Color(0xFFF2F2F7)),
     ) {
-        // Keep the exact MeloX artwork-driven background renderer for every source.
-        MeloXFlowingLightBackdrop(
-            artworkUrl = displayed.coverUrl,
-            isPlaying = false,
-            modifier = Modifier.fillMaxSize(),
-        )
-        // The animated backdrop can drift darker or lighter than the source
-        // artwork used by the palette sampler. Add Apple's legibility layer so
-        // the chosen foreground remains readable throughout that motion.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    if (palette.prefersDarkAppearance) {
-                        Color.Black.copy(alpha = 0.26f)
-                    } else {
-                        Color.White.copy(alpha = 0.46f)
-                    },
-                ),
-        )
+        if (albumStyle != null) {
+            Box(Modifier.fillMaxSize().background(albumStyle.gradient))
+        } else {
+            MeloXFlowingLightBackdrop(
+                artworkUrl = displayed.coverUrl,
+                isPlaying = false,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // A legibility layer keeps text readable as the playlist backdrop animates.
+            Box(Modifier.fillMaxSize().background(
+                if (palette.prefersDarkAppearance) Color.Black.copy(alpha = .26f) else Color.White.copy(alpha = .46f),
+            ))
+        }
 
         // 【核心修改】：替换原本割裂的 Column，改用 Box 叠加布局，实现真正的全屏边缘沉浸感 (Edge-to-Edge)
         Box(
@@ -3275,8 +3276,9 @@ private fun MeloXPlaylistDetailScreen(
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth()) {
-                        MeloXStandardPlaylistHero(
+                        MeloXCollectionHero(
                             playlist = displayed,
+                            albumStyle = albumStyle,
                             tracks = filteredSongs,
                             foreground = foreground,
                             secondary = secondary,
@@ -3368,8 +3370,6 @@ private fun MeloXPlaylistDetailScreen(
                                     }
                                 }
                             },
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
                             artworkSharedKey = artworkSharedKey ?: playlistArtworkSharedKey(displayed.id),
                         )
                         if (filteredSongs.isNotEmpty()) ListPresentation(presentation, filteredSongs.size, foreground)
@@ -3451,7 +3451,7 @@ private fun MeloXPlaylistDetailScreen(
                             song = song,
                             index = index,
                             foreground = foreground,
-                            sourceBackground = palette.background,
+                            sourceBackground = albumStyle?.base ?: palette.background,
                             showMore = true,
                             isAlbum = isAlbum,
                             isCurrent = !isAlbum && index == currentIndex,
@@ -3909,10 +3909,10 @@ private fun MeloXPlaylistSearchField(
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun MeloXStandardPlaylistHero(
+private fun MeloXCollectionHero(
     playlist: NeteasePlaylistSummary,
+    albumStyle: AlbumStyle?,
     tracks: List<SearchSong>,
     foreground: Color,
     secondary: Color,
@@ -3923,13 +3923,24 @@ private fun MeloXStandardPlaylistHero(
     showSaveAction: Boolean,
     savedActionIsDestructive: Boolean = false,
     onToggleSaved: () -> Unit,
-    sharedTransitionScope: SharedTransitionScope?,
-    animatedVisibilityScope: AnimatedVisibilityScope,
     // 调用方可覆盖共享元素 key：首页/发现页的卡片与这里配对的 key
     // 必须带 collection 前缀，否则同一首页里两个 block 含同一歌单时
     // 同一作用域内会出现重复 key。
     artworkSharedKey: String = playlistArtworkSharedKey(playlist.id),
 ) {
+    if (albumStyle != null) {
+        AlbumHero(
+            album = playlist,
+            style = albumStyle,
+            artworkKey = artworkSharedKey,
+            canPlay = tracks.isNotEmpty(),
+            onPlay = onPlay,
+            onShuffle = onShuffle,
+            saved = isSaved,
+            onToggleSaved = onToggleSaved.takeIf { showSaveAction },
+        )
+        return
+    }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val artworkSize = minOf(maxWidth * 0.68f, 300.dp)
         var descriptionExpanded by remember(playlist.id) { mutableStateOf(false) }
@@ -4154,6 +4165,9 @@ private fun MeloXPlaylistTrackRow(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                    }
+                    if (song.durationMs > 0L) {
+                        Text(formatDuration(song.durationMs), color = foreground.copy(alpha = .64f), fontSize = 14.sp)
                     }
                 } else {
                     Box(

@@ -8,6 +8,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.text.font.FontWeight
 import com.lladlam.melox.R
 import com.lladlam.melox.playback.MeloXPlaybackModePreferences
+import com.lladlam.melox.ui.layout.MeloXDeviceProfile
 import com.lladlam.melox.ui.theme.MeloXFontPolicy
 
 enum class MeloXThemeMode { System, Light, Dark }
@@ -46,7 +47,17 @@ enum class MeloXPlayerBackgroundMode { FlowingLight, AppleLyrics, BlurredArtwork
 /** Only the two procedural modes use the flowing-light shader path. */
 internal val MeloXPlayerBackgroundMode.usesFlowingBackdrop: Boolean
     get() = this != MeloXPlayerBackgroundMode.BlurredArtwork && this != MeloXPlayerBackgroundMode.CustomImage
-enum class MeloXPlayerShell { AppleMusic, Classic }
+/** Names are persisted in player_shell and exported with the user's settings. */
+enum class MeloXPlayerShell(val title: String, val isCoverLayout: Boolean = false) {
+    AppleMusic("沉浸式"),
+    Classic("经典"),
+    Standard("标准", true),
+    ImmersiveCover("沉浸封面", true),
+    Vinyl("黑胶唱片", true);
+
+    internal fun usesClassicScene(profile: MeloXDeviceProfile, tabletRail: Boolean): Boolean =
+        this == Classic || (isCoverLayout && profile == MeloXDeviceProfile.Phone && !tabletRail)
+}
 
 /**
  * 播放器「展开 / 收回」时长的**五档**（2026-10-29 重划）。

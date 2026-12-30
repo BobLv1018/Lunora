@@ -20,14 +20,17 @@ import com.lladlam.melox.ui.layout.rememberMeloXWindowInfo
 // Use Compose's shared inset stream. Installing a separate listener on LocalView for
 // each copy of the scene would replace the host listener, including during a morph.
 // Ignore transient bar visibility and the IME, but keep live cutout/gesture changes.
-fun Modifier.meloXPlayerStatusBarsPadding(): Modifier = composed {
+fun Modifier.meloXPlayerStatusBarsPadding(): Modifier = composed { padding(top = playerTopInset()) }
+
+@Composable
+internal fun playerTopInset(): Dp {
     val landscape = rememberMeloXWindowInfo().isLandscape
     val density = LocalDensity.current
     val top = maxOf(
         if (landscape) 0 else WindowInsets.statusBarsIgnoringVisibility.getTop(density),
         WindowInsets.displayCutout.getTop(density),
     )
-    padding(top = with(density) { top.toDp() })
+    return with(density) { top.toDp() }
 }
 
 fun Modifier.meloXPlayerDisplayCutoutPadding(): Modifier = composed {
