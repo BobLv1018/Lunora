@@ -112,6 +112,8 @@ import com.lladlam.melox.ui.settings.SceneWallpaper
 import com.lladlam.melox.ui.settings.sceneSlot
 import com.lladlam.melox.ui.settings.MeloXPlayerBackgroundMode
 import com.lladlam.melox.ui.settings.MeloXPlayerShell
+import com.lladlam.melox.ui.settings.selectPhonePlayerShell
+import com.lladlam.melox.ui.layout.MeloXDeviceProfile
 import com.lladlam.melox.ui.settings.MeloXScreenAwakeMode
 import com.lladlam.melox.ui.settings.MeloXSettingsPreferences
 import com.lladlam.melox.ui.layout.rememberMeloXWindowInfo
@@ -124,6 +126,8 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+private enum class PhonePlayerPanel { Style, Effects }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -191,7 +195,12 @@ fun MeloXIOSNowPlayingSharedHost(
     val shell = MeloXSettingsRuntime.playerShell
     // Phone layouts reuse the classic detail panels and one shared artwork target.
     // Keep tablet controls and idle lyrics in the existing wide player.
-    val classicShell = shell.usesClassicScene(window.deviceProfile, LocalLunoraViewport.current?.tabletRail == true)
+    val tabletRail = LocalLunoraViewport.current?.tabletRail == true
+    val classicShell = shell.usesClassicScene(window.deviceProfile, tabletRail)
+    val phonePortrait = window.deviceProfile == MeloXDeviceProfile.Phone && !tabletRail && !window.isLandscape
+    // Cancel the picker when leaving the phone layout. A track change needn't close it.
+    var phonePanel by remember(phonePortrait) { mutableStateOf<PhonePlayerPanel?>(null) }
+    val panelRequested = phonePanel != null
     val pagePreference = when {
         classicShell && shell.isCoverLayout -> "playback_last_cover_page"
         classicShell -> "playback_last_classic_page"
@@ -726,7 +735,7 @@ fun MeloXIOSNowPlayingSharedHost(
     // NowPlaying owns the player-level Back handler. Child modal overlays are
     // composed later and temporarily disable this handler, so Back always unwinds
     // the topmost visual layer before the player itself is dismissed.
-    BackHandler(enabled = !showActions && !showQuality) {
+    BackHandler(enabled = !showActions && !showQuality && !panelRequested) {
         if (showLandscapeSkyline) {
             showLandscapeSkyline = false
             return@BackHandler
@@ -968,7 +977,7 @@ fun MeloXIOSNowPlayingSharedHost(
         val dragRangePx = (constraints.maxHeight * 0.86f).coerceAtLeast(1f)
 
         val canStartDrag = rememberUpdatedState(!transitionInFlight && !orientationBusy && headerAtRest &&
-            !showActions && !showQuality && !state.showOutputPicker && !showLandscapeSkyline)
+            !showActions && !showQuality && !panelRequested && !state.showOutputPicker && !showLandscapeSkyline)
 
         // Do not change the transition target on pointer-down. An upward scroll,
         // a child slider or an interrupted open animation never owns a collapse.
@@ -1140,8 +1149,8 @@ fun MeloXIOSNowPlayingSharedHost(
         //   ~200-350ms）期间玻璃仍在采样背板，不能当场摘捕获。
         //   ⚠ 判据只在开/关两帧翻转 ⇒ 不引入每帧重组（与 `miniSurfaceVisible` 同套路）。
         var actionsBackdropNeeded by remember { mutableStateOf(false) }
-        LaunchedEffect(showActions, showQuality, actionsOverlayVisible) {
-            if (showActions || showQuality || actionsOverlayVisible) {
+        LaunchedEffect(showActions, showQuality, actionsOverlayVisible, panelRequested) {
+            if (showActions || showQuality || actionsOverlayVisible || panelRequested) {
                 actionsBackdropNeeded = true
             } else {
                 delay(ACTIONS_BACKDROP_EXIT_GRACE_MS)
@@ -1378,7 +1387,7 @@ fun MeloXIOSNowPlayingSharedHost(
                     LocalDockMotion provides dockMotion,
                     LocalPlayerMoreAnchor provides moreAnchor,
                     LocalTabletLyricsIdle provides tabletIdle,
-                    LocalLyricsIdleBlocked provides (showActions || retainActions || showQuality ||
+                    LocalLyricsIdleBlocked provides (showActions || retainActions || showQuality || panelRequested ||
                         actionsOverlayVisible || state.showOutputPicker || showLandscapeSkyline ||
                         transitionInFlight || orientationBusy || !shellFullyExpanded),
                     LocalMenuFlight provides actionFlight.asState(),
@@ -1533,10 +1542,17 @@ fun MeloXIOSNowPlayingSharedHost(
         CompositionLocalProvider(
             LocalMeloXBackdrop provides actionsBackdrop,
             LocalPlayerMenuTarget provides if (showActions || retainActions) moreAnchor else null,
-                    LocalClassicExtras provides if (!classicShell || !showActions && !retainActions) null else ClassicExtras(
-                        output = { showActions = false; state.showOutputPicker = true },
-                        comments = if (commentsTrack == null) null else ({ showActions = false; toggleComments() }),
-                    ),
+            LocalOpenPlayerStyle provides if (phonePortrait && (showActions || retainActions)) ({
+                phonePanel = PhonePlayerPanel.Style
+            }) else null,
+            LocalClassicExtras provides if (!classicShell || !showActions && !retainActions) null else ClassicExtras(
+                output = { showActions = false; state.showOutputPicker = true },
+                comments = if (commentsTrack == null) null else ({ showActions = false; toggleComments() }),
+                effects = if (shell.isCoverLayout && phonePortrait) ({
+                    showActions = false
+                    phonePanel = PhonePlayerPanel.Effects
+                }) else null,
+            ),
             LocalMenuFlight provides actionFlight.asState(),
         ) {
             MeloXNowPlayingActionsSheet(
@@ -1561,6 +1577,27 @@ fun MeloXIOSNowPlayingSharedHost(
                 onDismiss = { showQuality = false },
                 onOpenPlaybackSettings = onOpenPlaybackSettings,
             )
+            // A retained menu still provides its button anchor to SongGlassSheet.
+            // Wait for its exit before opening a full-width panel.
+            if (panelRequested) {
+                if (showActions || retainActions || actionsOverlayVisible) {
+                    BackHandler { phonePanel = null }
+                } else if (phonePanel == PhonePlayerPanel.Effects) {
+                    CoverEffectsSheet(onDismiss = { phonePanel = null })
+                } else {
+                    PhonePlayerStyleSheet(
+                        selected = shell,
+                        onDismiss = { phonePanel = null },
+                        onSelect = { choice ->
+                            phonePanel = null
+                            transitionSourcePage = page
+                            page = MeloXNowPlayingPage.Artwork
+                            lyricsInterfaceHidden = false
+                            selectPhonePlayerShell(context, choice)
+                        },
+                    )
+                }
+            }
         }
     }
 }

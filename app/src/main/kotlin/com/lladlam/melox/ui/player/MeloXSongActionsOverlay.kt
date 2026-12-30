@@ -324,6 +324,13 @@ fun MeloXSongActionsOverlay(
                                 //   `listOfNotNull` 直接滤掉 ⇒ 那两端的菜单逐像素不变。
                                 val extras = LocalClassicExtras.current
                                 val actions = listOfNotNull(
+                                    LocalOpenPlayerStyle.current?.let { open ->
+                                        MeloXMoreAction("播放器样式", MeloXSymbol.Apps) {
+                                            onDismiss()
+                                            open()
+                                        }
+                                    },
+                                    extras?.effects?.let { open -> MeloXMoreAction("均衡器", MeloXSymbol.RadioWaves) { open() } },
                                     extras?.let { MeloXMoreAction("播放设备", MeloXSymbol.Devices) { it.output() } },
                                     extras?.comments?.let { open -> MeloXMoreAction("评论", MeloXSymbol.Comment) { open() } },
                                     onShowSkyline?.let { openSkyline ->

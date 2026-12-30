@@ -12,7 +12,7 @@ import org.junit.Test
 class PlayerCoverLayoutTest {
     @Test
     fun savedLayoutsRemainPortable() {
-        for (name in listOf("AppleMusic", "Classic", "Standard", "ImmersiveCover", "Vinyl")) {
+        for (name in listOf("AppleMusic", "Classic", "Standard", "ImmersiveCover", "Vinyl", "AlbumCover")) {
             assertEquals(name, PortableSettings.value(ConfigGroup.Preferences, "player_shell", name))
         }
         assertNull(PortableSettings.value(ConfigGroup.Preferences, "player_shell", "Unknown"))
@@ -20,6 +20,7 @@ class PlayerCoverLayoutTest {
 
     @Test
     fun coverPresetsDoNotReplaceTheOriginalMaterialOrTelevisionSetting() {
+        assertEquals(RecordStyle.Cover, MeloXPlayerShell.AlbumCover.coverRecordStyle(false))
         assertEquals(RecordStyle.Cover, MeloXPlayerShell.Standard.coverRecordStyle(false))
         assertEquals(RecordStyle.Cover, MeloXPlayerShell.ImmersiveCover.coverRecordStyle(false))
         assertEquals(RecordStyle.Vinyl, MeloXPlayerShell.Vinyl.coverRecordStyle(false))
@@ -30,7 +31,8 @@ class PlayerCoverLayoutTest {
 
     @Test
     fun phoneCoverScenesKeepTheExistingWidePlayerOnLargeDevices() {
-        for (layout in listOf(MeloXPlayerShell.Standard, MeloXPlayerShell.ImmersiveCover, MeloXPlayerShell.Vinyl)) {
+        assertEquals(listOf("Standard", "ImmersiveCover", "Vinyl", "AlbumCover"), MeloXPlayerShell.coverLayouts.map { it.name })
+        for (layout in MeloXPlayerShell.coverLayouts) {
             assertTrue(layout.usesClassicScene(MeloXDeviceProfile.Phone, false))
             assertFalse(layout.usesClassicScene(MeloXDeviceProfile.Phone, true))
             assertFalse(layout.usesClassicScene(MeloXDeviceProfile.Tablet, false))

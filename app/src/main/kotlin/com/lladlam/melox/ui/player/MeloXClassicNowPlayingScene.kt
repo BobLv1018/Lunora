@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,8 @@ import com.lladlam.melox.core.music.provider.MusicProviderSelectionStore
 import com.lladlam.melox.ui.artwork.MoonlitCover
 import com.lladlam.melox.ui.glass.*
 import com.lladlam.melox.ui.layout.rememberMeloXWindowInfo
+import com.lladlam.melox.ui.library.AlbumPreview
+import com.lladlam.melox.ui.library.rememberAlbumColors
 import com.lladlam.melox.ui.settings.*
 import com.lladlam.melox.ui.theme.isMeloXDarkTheme
 import kotlinx.coroutines.delay
@@ -81,7 +84,11 @@ private fun Modifier.classicQueueSwipe(enabled: Boolean, open: () -> Unit): Modi
     }
 }
 
-internal class ClassicExtras(val output: () -> Unit, val comments: (() -> Unit)?)
+internal class ClassicExtras(
+    val output: () -> Unit,
+    val comments: (() -> Unit)?,
+    val effects: (() -> Unit)? = null,
+)
 internal val LocalClassicExtras = compositionLocalOf<ClassicExtras?> { null }
 
 private enum class ClassicSheet { Sleep, Effects }
@@ -109,8 +116,14 @@ internal fun MeloXClassicNowPlayingScene(
     val details = page != MeloXNowPlayingPage.Artwork
     val shell = MeloXSettingsRuntime.playerShell
     val portraitCover = shell.isCoverLayout && !window.isLandscape
-    val dark = isMeloXDarkTheme() || details || portraitCover
-    val ink by animateColorAsState(if (dark) Color.White else Color(0xff211e25), meloXPlayerPageSpec(), label = "唱片文字")
+    val albumLayout = portraitCover && shell == MeloXPlayerShell.AlbumCover
+    val night = isMeloXDarkTheme()
+    val album = if (albumLayout) rememberAlbumColors(state.artworkUrl, night) else null
+    val dark = night || details || (portraitCover && !albumLayout)
+    val targetInk = if (album != null && !details) album.ink else if (dark) Color.White else Color(0xff211e25)
+    val ink by animateColorAsState(targetInk, meloXPlayerPageSpec(), label = "唱片文字")
+    val artUrl = state.artworkUrl?.takeIf(String::isNotBlank)
+    var preview by remember(state.mediaId, shell, page) { mutableStateOf(false) }
     val sheet = rememberSaveable { mutableStateOf<ClassicSheet?>(null) }
     val shade by animateColorAsState(
         if (dark) Color.Black.copy(.35f) else Color.White.copy(.77f), meloXPlayerPageSpec(), label = "唱片底色",
@@ -125,8 +138,10 @@ internal fun MeloXClassicNowPlayingScene(
     val background = if (immersive) {
         Brush.verticalGradient(listOf(atmosphere, atmosphere, androidx.compose.ui.graphics.lerp(atmosphere, Color.Black, .34f)))
     } else Brush.verticalGradient(listOf(shade, shade.copy(alpha = (shade.alpha + .14f).coerceAtMost(.96f))))
+    val t by animateFloatAsState(if (details) 1f else 0f, meloXPlayerPageSpec(), label = "唱片收放")
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(background)
+        Modifier.fillMaxSize().background(album?.gradient ?: background)
+            .then(if (album == null) Modifier else Modifier.background(Color.Black.copy(alpha = (t * .75f).coerceIn(0f, 1f))))
             .meloXPlayerStatusBarsPadding().meloXPlayerNavigationBarsPadding().meloXPlayerDisplayCutoutPadding()
             .padding(horizontal = pad),
     ) {
@@ -153,8 +168,7 @@ internal fun MeloXClassicNowPlayingScene(
         val controlsTop = layout?.controlsTop ?: if (split) (h - controlsHeight) / 2 else h - controlsHeight - bottom
         val room = if (split) h - 22.dp else controlsTop - (if (compact) 14.dp else 26.dp)
         val size = layout?.edge ?: minOf(left, room, 520.dp).coerceAtLeast(1.dp)
-        val t by animateFloatAsState(if (details) 1f else 0f, meloXPlayerPageSpec(), label = "唱片收放")
-        val small = if (split) 0f else t
+        val small = if (split) 0f else t.coerceIn(0f, 1f)
         val edge = lerp(size, 44.dp, small)
         val x = lerp(layout?.x ?: ((left - size) / 2), start + 52.dp, small)
         val y = lerp(layout?.y ?: ((room - size) / 2 + (if (split) 11.dp else 6.dp)), 6.dp, small)
@@ -190,10 +204,14 @@ internal fun MeloXClassicNowPlayingScene(
                 state.artworkUrl,
                 Modifier.offset(x, y).then(if (layout != null) Modifier.wrapContentSize(Alignment.TopStart, unbounded = true) else Modifier).size(edge)
                     .then(framing).then(sharedCover).songArtworkDestination(corner)
-                    .classicTilt(!immersive && enabled && !details && !MeloXSettingsRuntime.reduceMotion && style == RecordStyle.Cover)
+                    .classicTilt(!immersive && !albumLayout && enabled && !details && !MeloXSettingsRuntime.reduceMotion && style == RecordStyle.Cover)
                     .clip(RoundedCornerShape(corner))
-                    .clickable(enabled = enabled, onClickLabel = if (details) "返回唱片" else "查看歌词",
-                        onClick = if (details) back else lyrics),
+                    .combinedClickable(
+                        enabled = enabled, onClickLabel = if (details) "返回唱片" else "查看歌词",
+                        onClick = if (details) back else lyrics,
+                        onLongClickLabel = if (albumLayout && !details && artUrl != null) "查看大图" else null,
+                        onLongClick = if (albumLayout && !details && artUrl != null) ({ preview = true }) else null,
+                    ),
                 playing = state.isPlaying, style = style, reveal = reveal,
                 placeholder = remember(state.title) { MoonlitCover(state.title) },
             )
@@ -201,7 +219,17 @@ internal fun MeloXClassicNowPlayingScene(
             if (showAlbum && layout != null) {
                 val active = enabled && !details
                 val fade = Modifier.graphicsLayer { alpha = (1f - t) * dockReveal(expansion(), .32f, .78f) }
-                Box(Modifier.align(Alignment.TopCenter).then(fade).size(96.dp, 26.dp)
+                if (albumLayout) {
+                    Row(Modifier.offset(x = start).width(panelWidth).then(fade),
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        ClassicIcon(MeloXSymbol.ChevronLeft, "收起播放器", ink, active,
+                            Modifier.playerControlGlass(ink.copy(.09f), enabled = active), onClick = onDismiss)
+                        if (!details) ClassicIcon(MeloXSymbol.MoreVertical, "更多操作", ink, active,
+                            Modifier.playerMoreAnchor().dockPart(DockPart.More)
+                                .playerControlGlass(ink.copy(.09f), enabled = active),
+                            rotation = 90f, onClick = onShowActions)
+                    }
+                } else Box(Modifier.align(Alignment.TopCenter).then(fade).size(96.dp, 26.dp)
                     .clickable(enabled = active, onClickLabel = "收起播放器", onClick = onDismiss),
                     contentAlignment = Alignment.Center) {
                     Box(Modifier.size(46.dp, 4.dp).background(ink.copy(.42f), CircleShape))
@@ -227,8 +255,7 @@ internal fun MeloXClassicNowPlayingScene(
                 ) {
                     ClassicSeek(state, ink, ink, active, onShowQuality, if (compact) 64.dp else 72.dp,
                         slim = true, showQuality = !immersive)
-                    ClassicTransport(state, ink, Color(0xffd7c5ff), active, compact)
-                    ClassicBar(state, ink, accent, active, onDismiss, onPageChanged) { sheet.value = it }
+                    CoverTransport(state, ink, album?.base, active, onPageChanged)
                 }
             } else if (showAlbum) {
                 Column(
@@ -261,7 +288,7 @@ internal fun MeloXClassicNowPlayingScene(
                     if (layout != null) lerp(layout.headerHeight, 58.dp, t) else if (veryShort) 50.dp else 58.dp)
                     .graphicsLayer { alpha = dockReveal(expansion(), .35f, .75f) }
                     .then(if (details || split) grabber else Modifier),
-                coverLayout = layout != null,
+                coverLayout = layout != null, albumLayout = albumLayout && !details,
             )
             if (details || t > .001f) {
                 var last by remember { mutableStateOf(if (details) page else MeloXNowPlayingPage.Lyrics) }
@@ -312,6 +339,7 @@ internal fun MeloXClassicNowPlayingScene(
             }
         }
     }
+    if (preview && artUrl != null) AlbumPreview(artUrl, state.album.ifBlank { state.title }) { preview = false }
     sheet.value?.let { ClassicOptions(it, state) { sheet.value = null } }
 }
 
@@ -341,7 +369,7 @@ private fun Modifier.classicTilt(enabled: Boolean): Modifier {
 @Composable
 private fun ClassicMetadata(
     state: MeloXPlaybackUiState, ink: Color, enabled: Boolean, details: Boolean, onArtist: () -> Unit,
-    onMore: () -> Unit, modifier: Modifier, coverLayout: Boolean,
+    onMore: () -> Unit, modifier: Modifier, coverLayout: Boolean, albumLayout: Boolean,
 ) {
     val favorite = rememberTrackFavorite(state)
     val liked = favorite.liked == true
@@ -351,7 +379,9 @@ private fun ClassicMetadata(
             Column(Modifier.weight(1f)) {
                 Crossfade(state.title, modifier = Modifier.dockPart(DockPart.Header), animationSpec = tween(170), label = "歌名") { title ->
                     Text(title.ifBlank { "暂无播放" }, Modifier.fillMaxWidth().basicMarquee(),
-                        maxLines = 1, fontWeight = FontWeight.Bold, fontSize = if (details || narrow) 17.sp else if (coverLayout) 26.sp else 23.sp,
+                        fontFamily = if (albumLayout) FontFamily.Serif else FontFamily.Default,
+                        maxLines = 1, fontWeight = if (albumLayout) FontWeight.SemiBold else FontWeight.Bold,
+                        fontSize = if (details || narrow) 17.sp else if (albumLayout) 28.sp else if (coverLayout) 26.sp else 23.sp,
                         lineHeight = if (details || narrow) 21.sp else if (coverLayout) 32.sp else 27.sp, color = ink)
                 }
                 val artist = state.artist.ifBlank { "未知歌手" }
@@ -371,7 +401,7 @@ private fun ClassicMetadata(
                     Modifier.dockPart(DockPart.Favorite), filled = liked, width = if (narrow) 40.dp else 48.dp,
                     onClick = favorite.toggle)
             }
-            ClassicIcon(MeloXSymbol.MoreVertical, "更多操作", ink, enabled,
+            if (!albumLayout) ClassicIcon(MeloXSymbol.MoreVertical, "更多操作", ink, enabled,
                 Modifier.playerMoreAnchor().dockPart(DockPart.More), width = if (narrow) 36.dp else 42.dp,
                 rotation = 90f, onClick = onMore)
         }
@@ -399,6 +429,59 @@ private fun ClassicMiniLyric(state: MeloXPlaybackUiState, ink: Color, enabled: B
                 Text(text, color = ink.copy(.67f), fontSize = 13.sp, lineHeight = 18.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+/** A single, stable row for the four portrait styles. Repeat and shuffle live in the queue. */
+@Composable
+private fun CoverTransport(
+    state: MeloXPlaybackUiState,
+    ink: Color,
+    albumBase: Color?,
+    enabled: Boolean,
+    change: (MeloXNowPlayingPage) -> Unit,
+) {
+    val playing = state.isPlaying
+    val symbol = if (playing) MeloXSymbol.Pause else MeloXSymbol.Play
+    val label = if (playing) "暂停" else "播放"
+    val haptic = rememberPlayerButtonHaptic()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val side = minOf(48.dp, maxWidth / 5)
+        val central = (maxWidth - side * 4).coerceAtLeast(1.dp)
+        val large = albumBase != null && central >= 96.dp
+        val showLabel = large && central >= 104.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            ClassicIcon(MeloXSymbol.Lyrics, "歌词", ink.copy(.86f), enabled, width = side,
+                height = 52.dp, glyph = 21.dp) { change(MeloXNowPlayingPage.Lyrics) }
+            ClassicIcon(MeloXSymbol.Previous, "上一首", ink, enabled, Modifier.dockPart(DockPart.Previous),
+                filled = true, width = side, height = 54.dp, glyph = 28.dp) { state.previous() }
+            if (albumBase != null) {
+                val playWidth = if (large) minOf(central - 8.dp, 168.dp) else minOf(central, 56.dp)
+                Row(
+                    Modifier.dockPart(DockPart.Play).size(playWidth, 52.dp).clip(CircleShape)
+                        .background(ink).semantics { contentDescription = label }
+                        .clickable(enabled, role = Role.Button) { haptic(); state.togglePlayPause() },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                ) {
+                    MeloXSymbolIcon(symbol, Modifier.size(if (showLabel) 20.dp else 25.dp),
+                        albumBase, MeloXSymbolVariant.Fill)
+                    if (showLabel) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(label, color = albumBase, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1)
+                    }
+                }
+            } else {
+                ClassicIcon(symbol, label, ink, enabled, Modifier.dockPart(DockPart.Play),
+                    filled = true, width = minOf(74.dp, central), height = 60.dp, glyph = 37.dp) {
+                    state.togglePlayPause()
+                }
+            }
+            ClassicIcon(MeloXSymbol.Next, "下一首", ink, enabled, Modifier.dockPart(DockPart.Next),
+                filled = true, width = side, height = 54.dp, glyph = 28.dp) { state.next() }
+            ClassicIcon(MeloXSymbol.Queue, "播放队列", ink.copy(.86f), enabled, Modifier.dockPart(DockPart.Queue),
+                width = side, height = 52.dp, glyph = 22.dp) { change(MeloXNowPlayingPage.Queue) }
         }
     }
 }
@@ -488,6 +571,21 @@ private fun ClassicIcon(
             }
         } else MeloXSymbolIcon(symbol, Modifier.size(glyph).rotate(rotation), ink,
             if (filled) MeloXSymbolVariant.Fill else MeloXSymbolVariant.Regular, glyph.value.sp)
+    }
+}
+
+@Composable
+internal fun CoverEffectsSheet(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    SongGlassSheet(onDismiss) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("均衡器", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                MeloXGlassIconButton(MeloXSymbol.Xmark, onDismiss, Modifier.size(48.dp), contentDescription = "关闭均衡器")
+            }
+            EqualizerSettings(context)
+        }
     }
 }
 

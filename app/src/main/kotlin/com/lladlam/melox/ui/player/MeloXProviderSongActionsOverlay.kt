@@ -238,7 +238,14 @@ internal fun MeloXProviderSongActionsOverlay(
                                 //   放**第一条**（与 `MeloXSongActionsOverlay` 同位置）—— 它切的是
                                 //   "整屏呈现方式"，与下面那一串歌曲操作不是一类。`onShowSkyline`
                                 //   为 null（手机 / 竖屏）时整行不渲染，旧菜单逐像素不变。
+                                LocalOpenPlayerStyle.current?.let { open ->
+                                    ProviderActionItem("播放器样式", "▦") {
+                                        onDismiss()
+                                        open()
+                                    }
+                                }
                                 LocalClassicExtras.current?.let { extras ->
+                                    extras.effects?.let { ProviderActionItem("均衡器", "⚙", onClick = it) }
                                     ProviderActionItem("播放设备", "▣", onClick = extras.output)
                                     extras.comments?.let { ProviderActionItem("评论", "☵", onClick = it) }
                                 }

@@ -53,10 +53,24 @@ enum class MeloXPlayerShell(val title: String, val isCoverLayout: Boolean = fals
     Classic("经典"),
     Standard("标准", true),
     ImmersiveCover("沉浸封面", true),
-    Vinyl("黑胶唱片", true);
+    Vinyl("黑胶唱片", true),
+    AlbumCover("专辑大封面", true);
+
+    companion object {
+        val coverLayouts: List<MeloXPlayerShell> = entries.filter { it.isCoverLayout }
+    }
 
     internal fun usesClassicScene(profile: MeloXDeviceProfile, tabletRail: Boolean): Boolean =
         this == Classic || (isCoverLayout && profile == MeloXDeviceProfile.Phone && !tabletRail)
+}
+
+/** Selecting a cover explicitly opens it, even when the last saved page was the queue. */
+internal fun selectPhonePlayerShell(context: Context, shell: MeloXPlayerShell) {
+    if (shell.isCoverLayout) {
+        MeloXSettingsPreferences.setString(context, "playback_last_cover_page",
+            com.lladlam.melox.ui.player.MeloXNowPlayingPage.Artwork.name)
+    }
+    MeloXSettingsPreferences.setString(context, "player_shell", shell.name)
 }
 
 /**

@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -32,6 +34,12 @@ import com.lladlam.melox.ui.artwork.MoonlitCover
 import com.lladlam.melox.ui.glass.MeloXGlassToggle
 import com.lladlam.melox.ui.glass.MeloXIosListRow
 import com.lladlam.melox.ui.glass.MeloXSettingsDropdown
+import com.lladlam.melox.ui.glass.MeloXSymbol
+import com.lladlam.melox.ui.glass.MeloXSymbolIcon
+import com.lladlam.melox.ui.layout.LocalLunoraViewport
+import com.lladlam.melox.ui.layout.LocalTelevisionShell
+import com.lladlam.melox.ui.layout.MeloXDeviceProfile
+import com.lladlam.melox.ui.layout.rememberMeloXWindowInfo
 import com.lladlam.melox.ui.player.*
 import com.lladlam.melox.ui.onboarding.LanyinMotionGlobal
 import com.lladlam.melox.ui.onboarding.LanyinMotionTier
@@ -44,20 +52,44 @@ import kotlin.math.roundToInt
 internal fun RecordPreferences() {
     val context = LocalContext.current
     val shell = MeloXSettingsRuntime.playerShell
+    val phone = rememberMeloXWindowInfo().deviceProfile == MeloXDeviceProfile.Phone &&
+        LocalLunoraViewport.current?.tabletRail != true && LocalTelevisionShell.current != true
     val style = recordStyle()
     val select: (MeloXPlayerShell) -> Unit = {
-        if (it != shell) MeloXSettingsPreferences.setString(context, "player_shell", it.name)
+        if (it.isCoverLayout) selectPhonePlayerShell(context, it)
+        else if (it != shell) MeloXSettingsPreferences.setString(context, "player_shell", it.name)
     }
     SettingsGlassGroup {
-        MeloXSettingsDropdown(
-            title = "播放器布局",
-            selected = shell,
-            items = MeloXPlayerShell.entries.map { it to it.title },
-            onSelected = select,
-            grouped = true,
-        )
-        PhoneCoverChoices(shell, select)
-        if (!shell.isCoverLayout) MeloXSettingsDropdown(
+        val original = listOf(MeloXPlayerShell.AppleMusic, MeloXPlayerShell.Classic)
+        if (phone) {
+            val colors = MaterialTheme.colorScheme
+            Text("播放器布局", color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
+            PhoneCoverChoices(shell, select)
+            Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("原有布局", color = colors.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                for (option in original) {
+                    val active = option == shell
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp))
+                        .background(if (active) colors.primaryContainer else colors.onSurface.copy(.045f))
+                        .selectable(active, role = Role.RadioButton, onClick = { select(option) }),
+                        contentAlignment = Alignment.Center) {
+                        Text(option.title, textAlign = TextAlign.Center, fontSize = 14.sp,
+                            color = if (active) colors.onPrimaryContainer else colors.onSurface)
+                    }
+                }
+            }
+        } else {
+            MeloXSettingsDropdown(
+                title = "播放器布局",
+                selected = if (shell.isCoverLayout) MeloXPlayerShell.AppleMusic else shell,
+                items = original.map { it to it.title },
+                onSelected = select,
+                grouped = true,
+            )
+        }
+        if (!phone || !shell.isCoverLayout) MeloXSettingsDropdown(
             title = "唱片样式", selected = style,
             items = RecordStyle.entries.map { it to it.title },
             onSelected = { MeloXSettingsPreferences.setString(context, RECORD_STYLE, it.name) },
@@ -86,56 +118,83 @@ internal fun RecordPreferences() {
 }
 
 @Composable
-private fun PhoneCoverChoices(selected: MeloXPlayerShell, select: (MeloXPlayerShell) -> Unit) {
+internal fun PhoneCoverChoices(selected: MeloXPlayerShell, select: (MeloXPlayerShell) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Text("手机竖屏 · 封面布局", color = colors.onSurfaceVariant, fontSize = 13.sp,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (layout in MeloXPlayerShell.entries) {
-            if (!layout.isCoverLayout) continue
-            val active = selected == layout
-            val shape = RoundedCornerShape(16.dp)
-            Column(
-                Modifier.weight(1f).clip(shape)
-                    .background(if (active) colors.primary.copy(.11f) else colors.onSurface.copy(.04f))
-                    .then(if (active) Modifier.border(1.5.dp, colors.primary, shape) else Modifier)
-                    .selectable(active, role = Role.RadioButton, onClick = { select(layout) })
-                    .padding(vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                CoverLayoutSample(layout)
-                Text(layout.title, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center,
-                    color = if (active) colors.primary else colors.onSurface,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        val columns = if (maxWidth >= 400.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) 4 else 2
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in MeloXPlayerShell.coverLayouts.chunked(columns)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (layout in row) {
+                        val active = selected == layout
+                        val shape = RoundedCornerShape(16.dp)
+                        Box(
+                            Modifier.weight(1f).clip(shape)
+                                .background(if (active) colors.primary.copy(.10f) else colors.onSurface.copy(.045f))
+                                .then(if (active) Modifier.border(1.5.dp, colors.primary, shape) else Modifier)
+                                .selectable(active, role = Role.RadioButton, onClick = { select(layout) }),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CoverLayoutSample(layout)
+                                Text(layout.title, fontSize = 14.sp, lineHeight = 18.sp, textAlign = TextAlign.Center,
+                                    color = if (active) colors.primary else colors.onSurface,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                            }
+                            if (active) {
+                                MeloXSymbolIcon(MeloXSymbol.Check,
+                                    Modifier.align(Alignment.TopEnd).padding(7.dp).size(18.dp)
+                                        .background(colors.primary, CircleShape).padding(3.dp),
+                                    color = colors.onPrimary, iconSize = 12.sp)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
-    if (selected.isCoverLayout) {
-        val hint = when (selected) {
-            MeloXPlayerShell.Standard -> "方形封面下方显示当前歌词。"
-            MeloXPlayerShell.ImmersiveCover -> "封面铺满上方，向下渐变到歌曲信息。"
-            else -> "黑胶随音乐转动，可在下方调整转速。"
-        }
-        Text(hint + "切回沉浸式或经典后恢复原唱片样式。", color = colors.onSurfaceVariant,
-            fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+    val hint = when (selected) {
+        MeloXPlayerShell.Standard -> "方形封面下方显示当前歌词和可用译文。"
+        MeloXPlayerShell.ImmersiveCover -> "封面铺满上方，向下渐变到歌曲信息。"
+        MeloXPlayerShell.Vinyl -> "黑胶唱片支持随音乐转动，暂停时缓缓停下。"
+        MeloXPlayerShell.AlbumCover -> "大封面搭配专辑配色，跟随应用切换深浅色。"
+        else -> "当前使用${selected.title}布局，点按上方预览切换手机竖屏样式。"
     }
+    Text(hint, color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 19.sp,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 }
 
-/** Static local artwork keeps the three previews independent of playback and the network. */
+/** Previews use drawn artwork and never open another playback session or request an image. */
 @Composable
 private fun CoverLayoutSample(layout: MeloXPlayerShell) {
     val immersive = layout == MeloXPlayerShell.ImmersiveCover
     val vinyl = layout == MeloXPlayerShell.Vinyl
-    val sleeve = remember(layout) { MoonlitCover(if (immersive) "D" else if (vinyl) "C" else "A") }
+    val album = layout == MeloXPlayerShell.AlbumCover
+    val lightAlbum = album && !isMeloXDarkTheme()
+    val sleeve = remember(layout) {
+        MoonlitCover(when (layout) {
+            MeloXPlayerShell.ImmersiveCover -> "D"
+            MeloXPlayerShell.Vinyl -> "C"
+            MeloXPlayerShell.AlbumCover -> "B"
+            else -> "A"
+        })
+    }
     val base = when {
         immersive -> Color(0xff15555a)
         vinyl -> Color(0xff75433b)
+        album -> if (lightAlbum) Color(0xffe3f3eb) else Color(0xff0c2726)
         else -> Color(0xff383562)
     }
+    val ink = if (lightAlbum) Color(0xff183c35) else Color.White
+    val bottom = when {
+        album -> if (lightAlbum) Color(0xffa6dbd1) else Color(0xff154a47)
+        immersive -> Color(0xff0f4148)
+        else -> Color(0xff141426)
+    }
     Box(Modifier.width(52.dp).aspectRatio(.55f).clip(RoundedCornerShape(8.dp))
-        .background(Brush.verticalGradient(listOf(base, Color(0xff141426))))) {
+        .background(Brush.verticalGradient(listOf(base, bottom)))) {
         when {
             immersive -> Box(Modifier.fillMaxWidth().fillMaxHeight(.7f)) {
                 Image(sleeve, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -144,24 +203,36 @@ private fun CoverLayoutSample(layout: MeloXPlayerShell) {
             }
             vinyl -> RecordArtwork(null, Modifier.offset(7.dp, 20.dp).fillMaxWidth().aspectRatio(1f),
                 playing = false, preview = true, style = RecordStyle.Vinyl, placeholder = sleeve)
+            album -> {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    repeat(2) { Spacer(Modifier.size(5.dp).background(ink.copy(.18f), CircleShape)) }
+                }
+                Image(sleeve, null, Modifier.padding(horizontal = 3.dp).offset(y = 13.dp)
+                    .fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(3.dp)))
+            }
             else -> Image(sleeve, null, Modifier.padding(horizontal = 5.dp).offset(y = 18.dp)
                 .fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp)))
         }
-        Column(Modifier.align(if (immersive) Alignment.BottomStart else Alignment.TopStart)
+        Column(Modifier.align(if (immersive || album) Alignment.BottomStart else Alignment.TopStart)
             .padding(start = 6.dp, top = 8.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Spacer(Modifier.size(26.dp, 2.dp).background(Color.White))
-            Spacer(Modifier.size(16.dp, 1.dp).background(Color.White.copy(.6f)))
+            Spacer(Modifier.size(26.dp, 2.dp).background(ink))
+            Spacer(Modifier.size(16.dp, 1.dp).background(ink.copy(.6f)))
         }
         if (layout == MeloXPlayerShell.Standard) {
             Spacer(Modifier.offset(6.dp, 66.dp).size(32.dp, 1.dp).background(Color.White.copy(.7f)))
         }
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(.32f))) {
-                Spacer(Modifier.fillMaxWidth(.4f).fillMaxHeight().background(Color.White))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(.32f))) {
+                Spacer(Modifier.fillMaxWidth(.4f).fillMaxHeight().background(ink))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                repeat(2) { Spacer(Modifier.size(1.5.dp, 5.dp).background(Color.White)) }
+            if (album) {
+                Spacer(Modifier.size(22.dp, 5.dp).background(ink, CircleShape))
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    repeat(2) { Spacer(Modifier.size(1.5.dp, 5.dp).background(ink)) }
+                }
             }
         }
     }

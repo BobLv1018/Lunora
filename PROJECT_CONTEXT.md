@@ -1,5 +1,11 @@
 # Lunora 项目地图
 
+## 0.10.47 · 2026-12-31
+
+MeloXPlayerShell.coverLayouts 为四款封面布局的共同来源。外观设置和 PhonePlayerStyleSheet 复用 PhoneCoverChoices，selectPhonePlayerShell 在写入样式前把封面布局的上次页面切回 Artwork。全屏宿主在更多菜单退出后显示选择面板，避免同时挂载两个菜单。布局切换保留现有播放会话与共享封面目标。
+
+AlbumCover 通过 PhoneCoverLayout 在安全区内安排顶部按钮、大封面、下方歌曲信息与播控。专辑页面和播放器共用 rememberAlbumColors 及 AlbumPreview。播放器只读取封面取色缓存，不为切换样式查询曲库。
+
 ## 0.10.46 · 2026-12-30
 
 EnhancedLrc 解析增强 LRC 的绝对逐字时间。NeteaseLyricParser.parseLrc 负责行偏移和重复段，LrcLib 保留空行。LyricTimelineProcessor 在建立时钟前兼容仍带时间码的旧缓存，不改用户原文件。

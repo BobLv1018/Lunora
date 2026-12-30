@@ -22,10 +22,22 @@ internal fun phoneCoverLayout(
     val compact = height < 620.dp
     val immersive = shell == MeloXPlayerShell.ImmersiveCover
     val vinyl = shell == MeloXPlayerShell.Vinyl
-    val controls = if (compact) 170.dp else 196.dp
+    val album = shell == MeloXPlayerShell.AlbumCover
+    // One row of five transport buttons below the scrubber. Leave the rest to the sleeve.
+    val controls = if (compact) 124.dp else 148.dp
     val controlsTop = height - controls - (if (compact) 6.dp else 14.dp)
     val preview = if (shell == MeloXPlayerShell.Standard) (if (compact) 44.dp else 58.dp) else 0.dp
     val header = 62.dp * fontScale.coerceIn(1f, 1.5f)
+    if (album) {
+        // The glass back/menu row is outside the artwork and never covers it.
+        val topRow = 56.dp
+        val gap = if (compact) 12.dp else 20.dp
+        val room = (controlsTop - topRow - header - gap - 4.dp).coerceAtLeast(1.dp)
+        val edge = minOf(width, room)
+        val y = topRow + (room - edge) / 2
+        return PhoneCoverLayout(y + edge + gap, header, (width - edge) / 2, y,
+            edge, controlsTop, controls, 0.dp)
+    }
     val headerTop = if (immersive) controlsTop - header - 38.dp else 26.dp
     val start = headerTop + header + 8.dp
     val room = (controlsTop - preview - start - 8.dp).coerceAtLeast(1.dp)

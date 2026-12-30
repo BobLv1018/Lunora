@@ -18,6 +18,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lladlam.melox.ui.onboarding.LanyinMotionGlobal
 import com.lladlam.melox.ui.onboarding.LanyinMotionTier
 import com.lladlam.melox.ui.layout.LocalTelevisionShell
+import com.lladlam.melox.ui.layout.LocalLunoraViewport
+import com.lladlam.melox.ui.layout.rememberMeloXWindowInfo
 import com.lladlam.melox.ui.settings.*
 import kotlin.math.roundToInt
 
@@ -25,15 +27,21 @@ import kotlin.math.roundToInt
 // Never overwrite the independently chosen material of the original layouts.
 internal fun MeloXPlayerShell.coverRecordStyle(television: Boolean): RecordStyle? =
     if (television) null else when (this) {
-        MeloXPlayerShell.Standard, MeloXPlayerShell.ImmersiveCover -> RecordStyle.Cover
+        MeloXPlayerShell.Standard, MeloXPlayerShell.ImmersiveCover, MeloXPlayerShell.AlbumCover -> RecordStyle.Cover
         MeloXPlayerShell.Vinyl -> RecordStyle.Vinyl
         MeloXPlayerShell.AppleMusic, MeloXPlayerShell.Classic -> null
     }
 
 @Composable
-internal fun recordStyle(): RecordStyle =
-    MeloXSettingsRuntime.playerShell.coverRecordStyle(LocalTelevisionShell.current == true)
-        ?: RecordStyle.parse(stringSetting(RECORD_STYLE))
+internal fun recordStyle(): RecordStyle {
+    val shell = MeloXSettingsRuntime.playerShell
+    if (shell.isCoverLayout && shell.usesClassicScene(
+            rememberMeloXWindowInfo().deviceProfile, LocalLunoraViewport.current?.tabletRail == true,
+        )) {
+        shell.coverRecordStyle(LocalTelevisionShell.current == true)?.let { return it }
+    }
+    return RecordStyle.parse(stringSetting(RECORD_STYLE))
+}
 
 // A shared transition can compose both surfaces at once. They must read the
 // same clock, even if one of them has just been recreated on a reverse drag.

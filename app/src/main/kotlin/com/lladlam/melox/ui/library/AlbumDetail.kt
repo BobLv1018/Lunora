@@ -101,12 +101,7 @@ internal fun rememberAlbumStyle(
     local: Boolean,
 ): AlbumStyle {
     val context = LocalContext.current.applicationContext
-    val dark = isMeloXDarkTheme()
-    val url = album.coverUrl
-    var palette by remember(url) { mutableStateOf(ArtworkDynamicPaletteProvider.peek(url)) }
-    LaunchedEffect(url) {
-        if (palette == null) palette = ArtworkDynamicPaletteProvider.paletteFor(context, url)
-    }
+    val colors = rememberAlbumColors(album.coverUrl, isMeloXDarkTheme())
     var metadata by remember(album.id, date, album.trackCount, tracks) {
         mutableStateOf(albumMetadata(date, album.trackCount, tracks))
     }
@@ -118,7 +113,18 @@ internal fun rememberAlbumStyle(
             }
         }
     }
-    return remember(dark, palette, metadata) {
+    return remember(colors, metadata) { colors.copy(metadata = metadata) }
+}
+
+/** The album detail and full-screen sleeve share a palette without querying the library on every track. */
+@Composable
+internal fun rememberAlbumColors(url: String?, dark: Boolean): AlbumStyle {
+    val context = LocalContext.current.applicationContext
+    var palette by remember(url) { mutableStateOf(ArtworkDynamicPaletteProvider.peek(url)) }
+    LaunchedEffect(url) {
+        if (palette == null) palette = ArtworkDynamicPaletteProvider.paletteFor(context, url)
+    }
+    return remember(dark, palette) {
         val art = palette?.takeUnless { it === ArtworkDynamicPalette.Fallback }
         val accent = art?.cells?.maxByOrNull {
             maxOf(it.red, it.green, it.blue) - minOf(it.red, it.green, it.blue)
@@ -129,7 +135,7 @@ internal fun rememberAlbumStyle(
         val gradient = Brush.verticalGradient(
             0f to lerp(base, tint, .22f), .48f to lerp(base, tint, if (dark) .38f else .30f), 1f to base,
         )
-        AlbumStyle(dark, base, ink, gradient, metadata)
+        AlbumStyle(dark, base, ink, gradient, metadata = "")
     }
 }
 
@@ -225,7 +231,7 @@ private fun AlbumCover(album: NeteasePlaylistSummary, style: AlbumStyle, artwork
 }
 
 @Composable
-private fun AlbumPreview(url: String, title: String, close: () -> Unit) {
+internal fun AlbumPreview(url: String, title: String, close: () -> Unit) {
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             var zoom by remember { mutableFloatStateOf(1f) }
