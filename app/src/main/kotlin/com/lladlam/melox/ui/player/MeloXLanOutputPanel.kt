@@ -214,6 +214,18 @@ internal fun MeloXLanOutputPanel(
         }
     }
 
+    val routeBusy = MeloXLanSession.busy || MiPlaySession.busy || DlnaSession.busy
+    fun joinSpeaker(renderer: com.lladlam.melox.miplay.MiPlayDevice, includeSelected: Boolean) {
+        error = null
+        scope.launch {
+            try {
+                if (!MeloXLanSession.joinSpeaker(renderer, includeSelected)) error = MeloXLanSession.notice
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { error = uiResources.getString(R.string.lan_together_failed) }
+        }
+    }
+    val mixed = MeloXLanSession.mixedLabel
     val connection = MeloXLanSession.client
     val peer = MeloXLanSession.device
     val mode = MeloXLanSession.mode
@@ -225,10 +237,12 @@ internal fun MeloXLanOutputPanel(
     MeloXAudioOutputPlaybackPanel(
         visible = visible,
         state = state,
-        outputName = MeloXUsbAudioSession.device?.productName ?: MiPlaySession.label ?: DlnaSession.device?.name ?: outputName,
+        outputName = MeloXUsbAudioSession.device?.productName ?: mixed ?: MiPlaySession.label ?: DlnaSession.device?.name ?: outputName,
         localSelected = mode == MeloXLanOutputMode.Local && !DlnaSession.active && !MiPlaySession.active && !MeloXUsbAudioSession.active,
         onOutputClick = {
+            if (routeBusy) return@MeloXAudioOutputPlaybackPanel
             if (MeloXUsbAudioSession.active) scope.launch { MeloXUsbAudioSession.stop() }
+            else if (mixed != null) scope.launch { MeloXLanSession.useLocal() }
             else if (MiPlaySession.active) MiPlaySession.disconnect()
             else if (DlnaSession.active) scope.launch { DlnaSession.disconnect() }
             else if (mode == MeloXLanOutputMode.Local) onLocalOptions()
@@ -244,8 +258,20 @@ internal fun MeloXLanOutputPanel(
                 val xiaomiDevices = androidx.compose.runtime.remember(outputs, discovered) {
                     com.lladlam.melox.miplay.miPlayDisplayRows(outputs, discovered)
                 }
-                if (xiaomiDevices.isNotEmpty()) Text("可逐台加入，组合播放取决于系统与音箱支持。", color = Color.White.copy(.78f), fontSize = 12.sp,
-                    modifier = Modifier.padding(bottom = 8.dp))
+                val selectedCount = MeloXLanSession.selected.size
+                val canJoin = MiPlaySession.ready && !routeBusy && MeloXLanRuntime.received == null
+                if (xiaomiDevices.isNotEmpty()) {
+                    val hint = when {
+                        mixed != null -> "Lunora 与小米音箱正在一起听，音量分组调节。"
+                        MeloXLanRuntime.received != null -> "请先结束本机接收，再加入小米音箱。"
+                        mode == MeloXLanOutputMode.Cast -> "小米音箱连接成功后，当前投放会切换为一起听。"
+                        selectedCount > 0 -> "点音箱名称连接妙播，点「一起听」也会加入选中的 " + selectedCount + " 台 Lunora 设备。"
+                        else -> "可逐台加入小米音箱，也能与下方的 Lunora 设备一起听。"
+                    }
+                    Text(hint, color = Color.White.copy(.86f), fontSize = 12.sp, lineHeight = 17.sp)
+                    Text("手机是否同时出声由系统决定，不同设备可能有延迟。", color = Color.White.copy(.72f),
+                        fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 8.dp))
+                }
                 if (outputs.size > 1) {
                     val allReported = outputs.all { MiPlaySession.level(it.id) != null }
                     val mean = MiPlaySession.volume?.takeIf { allReported }
@@ -263,10 +289,9 @@ internal fun MeloXLanOutputPanel(
                             .meloXLiquidButton(shape = RoundedCornerShape(22.dp),
                                 surfaceColor = if (active) Color(0xFFFFFDEB) else Color.Black.copy(alpha = .40f))
                             .semantics { selected = active }
-                            .clickable(enabled = MiPlaySession.ready && !MiPlaySession.busy && !MeloXLanSession.busy && !DlnaSession.busy, role = Role.Button) {
-                                if (active) MiPlaySession.remove(renderer.id) else scope.launch {
-                                    MiPlaySession.devices.firstOrNull { it.id == renderer.id }?.let { MiPlaySession.cast(it) }
-                                }
+                            .clickable(enabled = if (active) !routeBusy else canJoin, role = Role.Button) {
+                                error = null
+                                if (active) MiPlaySession.remove(renderer.id) else joinSpeaker(renderer, includeSelected = false)
                             }.padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -276,6 +301,9 @@ internal fun MeloXLanOutputPanel(
                             val subtitle = if (MiPlaySession.connectingId == renderer.id) MiPlaySession.phase.label
                                 else if (active) "已连接 · 轻点移出" else renderer.room.ifBlank { "轻点加入" }
                             Text(subtitle, color = foreground.copy(alpha = .70f), fontSize = 11.sp)
+                        }
+                        if (!active) LanOutputAction("一起听", canJoin, Modifier.padding(start = 6.dp), Color.White) {
+                            joinSpeaker(renderer, includeSelected = true)
                         }
                     }
                     if (active) androidx.compose.runtime.key(renderer.id) {
@@ -307,7 +335,7 @@ internal fun MeloXLanOutputPanel(
                         }
                     }
                 }
-                if (MiPlaySession.active && !MiPlaySession.busy) {
+                if (MiPlaySession.active && !routeBusy) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         LanOutputAction("刷新音箱和音量", true, Modifier.weight(1f)) { MiPlaySession.refresh(context) }
                         LanOutputAction(stringResource(R.string.miplay_disconnect), true, Modifier.weight(1f)) {
@@ -356,7 +384,7 @@ internal fun MeloXLanOutputPanel(
                             surfaceColor = if (active) Color(0xFFFFFDEB) else Color.Black.copy(alpha = .40f),
                         )
                         .semantics { selected = active }
-                        .clickable(enabled = !MeloXLanSession.busy, role = Role.Button) {
+                        .clickable(enabled = !routeBusy, role = Role.Button) {
                             error = null
                             if (linked) MeloXLanSession.toggle(device.deviceId) else connect(device)
                         }
@@ -367,7 +395,7 @@ internal fun MeloXLanOutputPanel(
                     Column(Modifier.weight(1f).padding(start = 16.dp)) {
                         Text(device.name, color = foreground, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            device.platform + (if (running) " · 正在投放" else if (linked) " · 已连接" else "") +
+                            device.platform + (if (running && mode == MeloXLanOutputMode.Together) " · 一起听" else if (running) " · 正在投放" else if (linked) " · 已连接" else "") +
                                 (if (paired) " · 已记住" else "") + (if (active) " · 已选" else ""),
                             color = foreground.copy(alpha = .74f), fontSize = 12.sp,
                         )

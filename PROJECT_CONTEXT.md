@@ -1,5 +1,11 @@
 # Lunora 项目地图
 
+## 0.10.45 · 2026-12-30
+
+MeloXLanSession 统一安排一起听。LanCastGroup 从播放器分发解码音频，MiPlaySession 由小米服务镜像同一播放器输出。只在妙播连接确认后解除当前局域网投放的静音，混合播放时保持两个会话。普通投放在接收组激活后才断开妙播。MeloXLanTogetherCoordinator 的网易云队列同步仍然独立。
+
+设备数量按已连接的远端输出统计，不含手机。两条链路没有共用的接收端时钟，不能承诺精确同步。分组音量分别作用于 Lunora 接收端和小米妙播音箱。
+
 ## 0.10.44 · 2026-12-29
 
 本地音频的 MusicResourceId 由 local 和扫描得到的文件键组成。ProviderSearchSongResults 在点按时以完整资源标识校验最新结果，重复条目优先保留原位置。localPlaybackContentUri 校验内容地址与文件键的一致性。搜索结果不能按曲名合并多个本地文件。

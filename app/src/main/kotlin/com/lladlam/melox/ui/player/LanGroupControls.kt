@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.lladlam.melox.R
 import com.lladlam.melox.ui.glass.MeloXGlassButton
 import com.lladlam.melox.lan.*
+import com.lladlam.melox.miplay.MiPlaySession
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -27,7 +28,9 @@ internal fun LanGroupControls(start: (Int, suspend () -> Boolean) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val count = MeloXLanSession.selected.size
-    val enabled = count > 0 && !MeloXLanSession.busy && MeloXLanRuntime.received == null
+    val busy = MeloXLanSession.busy || MiPlaySession.busy || com.lladlam.melox.dlna.DlnaSession.busy
+    val enabled = count > 0 && !busy && MeloXLanRuntime.received == null
+    val speakers = MiPlaySession.outputs.size
     val active = LanCastGroup.members
     val applied = active.isNotEmpty() && active.map { it.client.device.deviceId }.toSet() == MeloXLanSession.selected.toSet()
     var advanced by remember { mutableStateOf(false) }
@@ -37,7 +40,8 @@ internal fun LanGroupControls(start: (Int, suspend () -> Boolean) -> Unit) {
         .background(Color.Black.copy(alpha = .22f)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("已选 $count 台" + if (active.isNotEmpty()) "  ·  正在播放到 ${active.size} 台" else "",
             color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-        Text("投放只让选中的设备出声。一起听时本机也出声，接收端可以暂停和切歌。",
+        Text(if (speakers > 0) "一起听会保留已连接的 " + speakers + " 台小米音箱。投放、投送或同步队列会断开妙播。"
+            else "投放只让选中的设备出声。一起听时本机也出声，还能加入小米妙播音箱。",
             color = secondary, fontSize = 12.sp, lineHeight = 17.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RoomAction("投放", enabled, Modifier.weight(1f), active = applied && !LanCastGroup.playHere) {
@@ -67,9 +71,9 @@ internal fun LanGroupControls(start: (Int, suspend () -> Boolean) -> Unit) {
         }
         if (active.isNotEmpty()) {
             Spacer(Modifier.height(2.dp))
-            Text("投放音量", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text("总音量按比例调节所有接收端，保留各台的相对音量。", color = secondary, fontSize = 12.sp)
-            LanGainRow("全部设备", LanCastGroup.master)
+            Text(if (speakers > 0) "Lunora 设备音量" else "投放音量", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(if (speakers > 0) "仅调整 Lunora 接收端。小米音箱音量在上方单独控制。" else "总音量按比例调节所有接收端，保留各台的相对音量。", color = secondary, fontSize = 12.sp)
+            LanGainRow(if (speakers > 0) "全部 Lunora" else "全部设备", LanCastGroup.master)
             active.forEach { output -> key(output.client) {
                 LanGainRow(output.client.device.name, output.trim) {
                     scope.launch { MeloXLanSession.remove(output) }
@@ -77,7 +81,7 @@ internal fun LanGroupControls(start: (Int, suspend () -> Boolean) -> Unit) {
             } }
         }
         if (MeloXLanSession.mode != MeloXLanOutputMode.Local) {
-            RoomAction("结束并切回本机", !MeloXLanSession.busy, Modifier.fillMaxWidth()) {
+            RoomAction(if (speakers > 0) "全部结束并切回本机" else "结束并切回本机", !busy, Modifier.fillMaxWidth()) {
                 scope.launch { MeloXLanSession.useLocal() }
             }
         }

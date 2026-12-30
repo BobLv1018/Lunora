@@ -209,9 +209,6 @@ internal object MiPlaySession {
                 prepare = {
                     com.lladlam.melox.usb.MeloXUsbAudioSession.stop()
                     if (DlnaSession.active) DlnaSession.disconnect(resumeLocal = true)
-                    MeloXLanRuntime.stopCastSender()
-                    MeloXLanRuntime.stopHostTogether()
-                    if (MeloXLanRuntime.isGuestTogether()) MeloXLanRuntime.stopGuestTogether()
                 },
                 play = { client.play(miPlayGroupIds(routes.keys, target.id)) },
                 stop = { client.stop(target.id) },
@@ -223,6 +220,9 @@ internal object MiPlaySession {
             Log.i("MeloXMiPlay", "Output connection result=$result")
             when (result) {
                 MiPlayHandshake.Result.Connected -> {
+                    // PCM receivers can coexist with the mirror. Queue-sync sessions cannot.
+                    if (MeloXLanRuntime.isHostingTogether()) MeloXLanRuntime.stopHostTogether()
+                    if (MeloXLanRuntime.isGuestTogether()) MeloXLanRuntime.stopGuestTogether()
                     routes[target.id] = devices.firstOrNull { it.id == target.id } ?: target
                     client.queryVolume(target.id)
                 }

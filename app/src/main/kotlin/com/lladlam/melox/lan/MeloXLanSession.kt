@@ -1,6 +1,8 @@
 package com.lladlam.melox.lan
 
 import android.content.Context
+import com.lladlam.melox.miplay.MiPlayDevice
+import com.lladlam.melox.miplay.MiPlaySession
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +37,7 @@ internal object MeloXLanSession {
         MeloXLanTogetherCoordinator.active -> MeloXLanOutputMode.Together
         else -> MeloXLanOutputMode.Local
     }
+    val mixedLabel get() = mixedListeningLabel(LanCastGroup.members.size, MiPlaySession.outputs.size, LanCastGroup.playHere)
     var busy by mutableStateOf(false)
         private set
     var notice by mutableStateOf<String?>(null)
@@ -112,9 +115,9 @@ internal object MeloXLanSession {
         } finally { if (created !in connections) created.close() }
     }
 
-    private suspend fun releaseOtherOutputs() {
+    private suspend fun releaseOtherOutputs(keepMiPlay: Boolean = false) {
         com.lladlam.melox.usb.MeloXUsbAudioSession.stop()
-        com.lladlam.melox.miplay.MiPlaySession.disconnect()
+        if (!keepMiPlay) MiPlaySession.disconnect()
         com.lladlam.melox.dlna.DlnaSession.disconnect(resumeLocal = false)
     }
 
@@ -155,10 +158,28 @@ internal object MeloXLanSession {
         return started
     }
 
+    suspend fun joinSpeaker(speaker: MiPlayDevice, includeSelected: Boolean): Boolean {
+        if (busy || MiPlaySession.busy || MeloXLanRuntime.received != null) return false
+        notice = null
+        val requested = if (includeSelected) selected.toSet() else emptySet()
+        val joined = joinListeningSpeaker(
+            selection = requested,
+            connect = { MiPlaySession.cast(speaker) },
+            unmuteMirror = { if (LanCastGroup.active) LanCastGroup.localOutput(true) },
+            currentSelection = { selected.toSet() },
+            startTogether = { stream(true) },
+        )
+        if (!joined && MiPlaySession.isConnected(speaker.id)) {
+            notice = "小米音箱已连接。请检查 Lunora 设备后再点一起听。"
+        }
+        return joined
+    }
+
     suspend fun stream(together: Boolean): Boolean = action {
         val chosen = targets
         if (chosen.isEmpty() || MeloXLanRuntime.received != null) return@action false
-        releaseOtherOutputs()
+        // Keep the current route until at least one receiver has acknowledged.
+        releaseOtherOutputs(keepMiPlay = true)
         stopQueue()
         val revision = LanCastGroup.revision
         val failed = coroutineScope {
@@ -167,7 +188,9 @@ internal object MeloXLanSession {
             } }.awaitAll().filterNotNull()
         }
         if (failed.isNotEmpty()) notice = "未加入 · " + failed.joinToString("、")
-        if (chosen.none { LanCastGroup.find(it) != null } || !LanCastGroup.activate(revision, together)) return@action false
+        if (chosen.none { LanCastGroup.find(it) != null }) return@action false
+        val activated = activateListeningGroup(together, { LanCastGroup.activate(revision, it) }, MiPlaySession::disconnect)
+        if (!activated) return@action false
         stopOutputs(LanCastGroup.members.filter { it.client !in chosen })
         LanCastGroup.active
     }
@@ -189,6 +212,7 @@ internal object MeloXLanSession {
     }
 
     suspend fun useLocal() = action {
+        MiPlaySession.disconnect()
         stopOutputs(LanCastGroup.members)
         stopQueue()
     }
