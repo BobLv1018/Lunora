@@ -14,31 +14,35 @@ internal data class PhoneCoverLayout(
     val controlsTop: Dp,
     val controlsHeight: Dp,
     val previewHeight: Dp,
+    val compactControls: Boolean,
 )
 
 internal fun phoneCoverLayout(
     shell: MeloXPlayerShell, width: Dp, height: Dp, side: Dp, top: Dp, fontScale: Float,
 ): PhoneCoverLayout {
-    val compact = height < 620.dp
+    val compact = height < 620.dp || width < 252.dp
     val immersive = shell == MeloXPlayerShell.ImmersiveCover
     val vinyl = shell == MeloXPlayerShell.Vinyl
     val album = shell == MeloXPlayerShell.AlbumCover
-    // One row of five transport buttons below the scrubber. Leave the rest to the sleeve.
-    val controls = if (compact) 124.dp else 148.dp
-    val controlsTop = height - controls - (if (compact) 6.dp else 14.dp)
-    val preview = if (shell == MeloXPlayerShell.Standard) (if (compact) 44.dp else 58.dp) else 0.dp
+    // The viewport already excludes navigation bars. Budget all four rows of the
+    // shared controls, including the optional volume slot and the page selector.
+    val controls = if (compact) (52 + 14 + 70 + 22 + 42 + 3 + 42 + 1).dp
+        else MeloXNowPlayingControlsHeight.dp
+    val controlsTop = height - controls
+    val preview = if (shell != MeloXPlayerShell.Standard) 0.dp
+        else if (height < 510.dp) 28.dp else 42.dp * fontScale.coerceIn(1f, 1.5f)
     val header = 62.dp * fontScale.coerceIn(1f, 1.5f)
     if (album) {
         // The glass back/menu row is outside the artwork and never covers it.
         val topRow = 56.dp
         val gap = if (compact) 12.dp else 20.dp
-        val room = (controlsTop - topRow - header - gap - 4.dp).coerceAtLeast(1.dp)
+        val room = (controlsTop - topRow - header - gap - 16.dp).coerceAtLeast(1.dp)
         val edge = minOf(width, room)
         val y = topRow + (room - edge) / 2
         return PhoneCoverLayout(y + edge + gap, header, (width - edge) / 2, y,
-            edge, controlsTop, controls, 0.dp)
+            edge, controlsTop, controls, 0.dp, compact)
     }
-    val headerTop = if (immersive) controlsTop - header - 38.dp else 26.dp
+    val headerTop = if (immersive) controlsTop - header - 8.dp else 26.dp
     val start = headerTop + header + 8.dp
     val room = (controlsTop - preview - start - 8.dp).coerceAtLeast(1.dp)
     val size = when {
@@ -49,6 +53,15 @@ internal fun phoneCoverLayout(
     return PhoneCoverLayout(
         headerTop, header, (width - size) / 2 + if (vinyl) size * .08f else 0.dp,
         if (immersive) -top else start + (room - size) / 2,
-        size, controlsTop, controls, preview,
+        size, controlsTop, controls, preview, compact,
     )
+}
+
+/** The lyric renderer reserves at most 48% at its lower edge. On taller screens
+ * keep its viewport fixed across idle/wake so its scrolling anchor never moves.
+ * A short viewport uses physical padding instead, including for empty lyrics. */
+internal fun PhoneCoverLayout.stableLyricFocus(viewport: Dp, requested: Float): Float? {
+    if (viewport <= 0.dp || controlsHeight > viewport * .46f) return null
+    val ceiling = (viewport - controlsHeight - 64.dp) / viewport
+    return requested.coerceIn(.05f, ceiling.coerceAtLeast(.05f))
 }

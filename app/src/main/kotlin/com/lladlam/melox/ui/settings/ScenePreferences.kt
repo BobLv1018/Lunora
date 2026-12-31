@@ -196,43 +196,46 @@ private fun CoverLayoutSample(layout: MeloXPlayerShell) {
     Box(Modifier.width(52.dp).aspectRatio(.55f).clip(RoundedCornerShape(8.dp))
         .background(Brush.verticalGradient(listOf(base, bottom)))) {
         when {
-            immersive -> Box(Modifier.fillMaxWidth().fillMaxHeight(.7f)) {
+            immersive -> Box(Modifier.fillMaxWidth().fillMaxHeight(.56f)) {
                 Image(sleeve, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                    0.45f to Color.Transparent, 1f to base)))
+                    .45f to Color.Transparent, 1f to base)))
             }
-            vinyl -> RecordArtwork(null, Modifier.offset(7.dp, 20.dp).fillMaxWidth().aspectRatio(1f),
+            vinyl -> RecordArtwork(null, Modifier.offset(8.dp, 15.dp).size(44.dp),
                 playing = false, preview = true, style = RecordStyle.Vinyl, placeholder = sleeve)
             album -> {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp),
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    repeat(2) { Spacer(Modifier.size(5.dp).background(ink.copy(.18f), CircleShape)) }
+                    repeat(2) { Spacer(Modifier.size(4.dp).background(ink.copy(.18f), CircleShape)) }
                 }
-                Image(sleeve, null, Modifier.padding(horizontal = 3.dp).offset(y = 13.dp)
-                    .fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(3.dp)))
+                Image(sleeve, null, Modifier.offset(5.dp, 10.dp).size(42.dp).clip(RoundedCornerShape(3.dp)))
             }
-            else -> Image(sleeve, null, Modifier.padding(horizontal = 5.dp).offset(y = 18.dp)
-                .fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp)))
+            else -> Image(sleeve, null, Modifier.offset(7.dp, 14.dp).size(38.dp).clip(RoundedCornerShape(4.dp)))
         }
         Column(Modifier.align(if (immersive || album) Alignment.BottomStart else Alignment.TopStart)
-            .padding(start = 6.dp, top = 8.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            .padding(start = 6.dp, top = 5.dp, bottom = 34.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Spacer(Modifier.size(26.dp, 2.dp).background(ink))
             Spacer(Modifier.size(16.dp, 1.dp).background(ink.copy(.6f)))
         }
         if (layout == MeloXPlayerShell.Standard) {
-            Spacer(Modifier.offset(6.dp, 66.dp).size(32.dp, 1.dp).background(Color.White.copy(.7f)))
+            Spacer(Modifier.offset(6.dp, 56.dp).size(32.dp, 1.dp).background(Color.White.copy(.7f)))
         }
-        Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(.32f))) {
-                Spacer(Modifier.fillMaxWidth(.4f).fillMaxHeight().background(ink))
+        // All styles share the progress, transport, volume and shortcut rows.
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(if (lightAlbum) .65f else .25f))))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(.32f))) {
+                Spacer(Modifier.fillMaxWidth(.4f).fillMaxHeight().background(Color.White))
             }
-            if (album) {
-                Spacer(Modifier.size(22.dp, 5.dp).background(ink, CircleShape))
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    repeat(2) { Spacer(Modifier.size(1.5.dp, 5.dp).background(ink)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (size in listOf(5, 7, 5)) {
+                    Spacer(Modifier.size(size.dp).background(Color.White.copy(.73f), CircleShape))
                 }
+            }
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(.46f)))
+            Row(Modifier.fillMaxWidth(.84f), horizontalArrangement = Arrangement.SpaceBetween) {
+                repeat(4) { Spacer(Modifier.size(4.dp).background(Color.White.copy(.50f), CircleShape)) }
             }
         }
     }

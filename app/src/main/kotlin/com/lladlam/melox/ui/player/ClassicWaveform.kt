@@ -53,18 +53,17 @@ internal fun classicSeekPosition(fraction: Float, duration: Long): Long? {
 @Composable
 internal fun ClassicSeek(
     state: MeloXPlaybackUiState, ink: Color, accent: Color, enabled: Boolean, quality: () -> Unit, height: Dp,
-    slim: Boolean = false, showQuality: Boolean = true,
 ) {
     val id = state.mediaId
     val duration = state.durationMs
     var scrub by remember(id, duration) { mutableStateOf<Long?>(null) }
     val available = enabled && duration > 0 && !state.isInTransition && id != null
     val foreground = MeloXAppVisibility.isForeground
-    val samples = if (slim) null else rememberClassicSamples(id, duration, enabled && foreground)
+    val samples = rememberClassicSamples(id, duration, enabled && foreground)
     val shown = scrub ?: state.presentationPositionMs()
     val progress = if (duration > 0) (shown.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val phase = remember { mutableFloatStateOf(0f) }
-    val animate = !slim && samples == null && enabled && foreground && state.isPlaying && !MeloXSettingsRuntime.reduceMotion
+    val animate = samples == null && enabled && foreground && state.isPlaying && !MeloXSettingsRuntime.reduceMotion
     LaunchedEffect(animate) {
         if (animate) while (isActive) {
             phase.floatValue = (SystemClock.elapsedRealtime() % 1600L) / 1600f
@@ -109,12 +108,6 @@ internal fun ClassicSeek(
             val y = center.y
             val tick = pad + w * progress
             if (w <= 0f || y <= 0f) return@Canvas
-            if (slim) {
-                drawLine(ink.copy(.22f), Offset(pad, y), Offset(pad + w, y), 3.dp.toPx(), StrokeCap.Round)
-                drawLine(ink, Offset(pad, y), Offset(tick, y), 3.dp.toPx(), StrokeCap.Round)
-                if (scrub != null) drawCircle(ink, pad, Offset(tick, y))
-                return@Canvas
-            }
             if (samples != null) {
                 val gap = w / samples.size
                 samples.forEachIndexed { i, amplitude ->
@@ -144,10 +137,10 @@ internal fun ClassicSeek(
             Text(classicTime(shown), color = ink.copy(.76f), fontSize = 12.sp, maxLines = 1)
             Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                 if (scrub != null) Text(classicTime(shown), color = ink, fontSize = 14.sp)
-                else if (showQuality) SceneQualityChip(state, quality, Modifier.background(ink.copy(.09f), CircleShape)
+                else SceneQualityChip(state, quality, Modifier.background(ink.copy(.09f), CircleShape)
                     .padding(horizontal = 6.dp), classicInk = ink.copy(.85f))
             }
-            Text(if (duration <= 0) "--:--" else if (slim) "−" + classicTime((duration - shown).coerceAtLeast(0L)) else classicTime(duration), color = ink.copy(.76f), fontSize = 12.sp, maxLines = 1)
+            Text(if (duration <= 0) "--:--" else classicTime(duration), color = ink.copy(.76f), fontSize = 12.sp, maxLines = 1)
         }
     }
 }

@@ -349,6 +349,7 @@ internal fun SceneProgressControl(
         state.incomingDurationMs
     } else state.durationMs
     val displayedPositionMs = if (state.isInTransition) state.incomingPositionMs else state.positionMs
+    val seekEnabled = LocalMeloXPlayerControlsEnabled.current && !state.isInTransition && displayedDurationMs > 0L
     // The controller clock is polled at 500/1000 ms. Interpolate between polls
     // so a slow or stale media callback cannot leave the progress bar standing
     // still while audio is playing; every real position update re-anchors it.
@@ -394,7 +395,7 @@ internal fun SceneProgressControl(
 
     // A cancelled Material slider may never deliver onValueChangeFinished.
     // Release the lyric preview on song, layout, visibility and mix changes.
-    DisposableEffect(state.mediaId, foreground, state.isInTransition, scrubPreviewState) {
+    DisposableEffect(state.mediaId, foreground, state.isInTransition, seekEnabled, scrubPreviewState) {
         onDispose {
             scrubbing = false
             scrubMediaId = null
@@ -410,7 +411,7 @@ internal fun SceneProgressControl(
         verticalArrangement = Arrangement.Center,
     ) {
         Slider(
-            enabled = !state.isInTransition && displayedDurationMs > 0L,
+            enabled = seekEnabled,
             value = localProgress,
             onValueChange = { raw ->
                 // 首次按下只锚定、返回 null ⇒ 进度绝不跳到手指位置。
@@ -432,7 +433,11 @@ internal fun SceneProgressControl(
                 //   · tapValue     ⇒ 快速点一下，松手时跳到该位置（与「按下不跳」共存）
                 //   · 都不成立     ⇒ 按住超过点按窗口又没动，什么都不做（不触发无意义 seek）
                 val tap = end.tapValue
-                if (end.dragged) {
+                if (!seekEnabled) {
+                    scrubbing = false
+                    scrubMediaId = null
+                    scrubPreviewState?.clear()
+                } else if (end.dragged) {
                     if (scrubMediaId == state.mediaId && scrubDurationMs > 0L) {
                         val requested = (scrubDurationMs * dragProgress).roundToLong()
                         if (state.trySeekTo(requested)) clockPositionMs = requested
@@ -449,7 +454,7 @@ internal fun SceneProgressControl(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(20.dp)
-                .meloXRelativeSliderPress(sliderGesture, enabled = !state.isInTransition && displayedDurationMs > 0L),
+                .meloXRelativeSliderPress(sliderGesture, enabled = seekEnabled),
             thumb = { Spacer(Modifier.size(0.dp)) },
             track = {
                 Box(
@@ -469,42 +474,46 @@ internal fun SceneProgressControl(
             },
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(26.dp),
-        ) {
-            val shownPosition = if (scrubbing) {
-                (scrubDurationMs * dragProgress).roundToLong()
-            } else {
-                animatedPositionMs
+        val shownPosition = if (scrubbing) (scrubDurationMs * dragProgress).roundToLong() else animatedPositionMs
+        val density = LocalDensity.current
+        val clockSize = with(density) { minOf(11.sp.toDp(), 16.dp).toSp() }
+        val minimum = with(density) { 9.dp.toSp() }
+        val sizing = remember(minimum, clockSize) {
+            if (clockSize > minimum) androidx.compose.foundation.text.TextAutoSize.StepBased(minimum, clockSize, .5.sp) else null
+        }
+        @Composable
+        fun Clock(label: String) {
+            Text(label, color = Color.White.copy(alpha = 0.50f), fontSize = clockSize,
+                autoSize = sizing, lineHeight = with(density) { 20.dp.toSp() },
+                fontFamily = LocalMeloXFontFamily.current, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        // Keep the badge centred even when the remaining time has an extra digit or minus sign.
+        androidx.compose.ui.layout.Layout(
+            modifier = Modifier.fillMaxWidth().height(26.dp),
+            content = {
+                Clock(sceneFormatDuration(shownPosition))
+                Clock(if (showTotalTime) sceneFormatDuration(displayedDurationMs.coerceAtLeast(0L))
+                    else "−${sceneFormatDuration((displayedDurationMs - shownPosition).coerceAtLeast(0L))}")
+                if (showQuality && MeloXSettingsRuntime.showPlayerQualityTip) {
+                    SceneQualityChip(state, onShowQuality)
+                }
+            },
+        ) { children, bounds ->
+            val w = bounds.maxWidth
+            val h = bounds.maxHeight
+            val gap = 6.dp.roundToPx()
+            val reserve = if (children.size > 2) minOf(w / 3, 48.dp.roundToPx() + 2 * gap) else gap
+            val clock = bounds.copy(minWidth = 0, minHeight = 0, maxWidth = ((w - reserve) / 2).coerceAtLeast(0))
+            val elapsed = children[0].measure(clock)
+            val remaining = children[1].measure(clock)
+            val centreWidth = (w - 2 * (maxOf(elapsed.width, remaining.width) + gap)).coerceAtLeast(0)
+            val chip = children.getOrNull(2)?.measure(clock.copy(maxWidth = centreWidth))
+            layout(w, h) {
+                elapsed.placeRelative(0, (h - elapsed.height) / 2)
+                remaining.placeRelative(w - remaining.width, (h - remaining.height) / 2)
+                chip?.let { it.placeRelative((w - it.width) / 2, (h - it.height) / 2) }
             }
-            Text(
-                text = sceneFormatDuration(shownPosition),
-                modifier = Modifier.align(Alignment.CenterStart),
-                color = Color.White.copy(alpha = 0.50f),
-                fontSize = 11.sp,
-                fontFamily = LocalMeloXFontFamily.current,
-                fontWeight = FontWeight.Medium,
-            )
-
-            if (showQuality && MeloXSettingsRuntime.showPlayerQualityTip) {
-                SceneQualityChip(
-                    state = state,
-                    onShowQuality = onShowQuality,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-
-            Text(
-                text = if (showTotalTime) sceneFormatDuration(displayedDurationMs.coerceAtLeast(0L))
-                    else "−${sceneFormatDuration((displayedDurationMs - shownPosition).coerceAtLeast(0L))}",
-                modifier = Modifier.align(Alignment.CenterEnd),
-                color = Color.White.copy(alpha = 0.50f),
-                fontSize = 11.sp,
-                fontFamily = LocalMeloXFontFamily.current,
-                fontWeight = FontWeight.Medium,
-            )
         }
     }
 }
@@ -516,6 +525,34 @@ internal fun SceneQualityChip(
     modifier: Modifier = Modifier,
     classicInk: Color? = null,
 ) {
+    val enabled = LocalMeloXPlayerControlsEnabled.current && !state.isInTransition
+    val density = LocalDensity.current
+    val size = with(density) { minOf((if (classicInk != null) 12.sp else 11.sp).toDp(), 16.dp).toSp() }
+    @Composable
+    fun Label(title: String, modifier: Modifier = Modifier) {
+        Text(title, modifier, color = classicInk ?: Color.White.copy(alpha = .86f),
+            fontSize = size, lineHeight = with(density) { minOf(14.sp.toDp(), 20.dp).toSp() },
+            fontWeight = if (classicInk != null) FontWeight.Normal else FontWeight.Medium,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+    @Composable
+    fun Badge(title: String, surface: Modifier) {
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+            // Drop the decorative glyph before truncating the actual format on a small display.
+            val narrow = maxWidth < 76.dp
+            Row(
+                modifier = surface.padding(horizontal = if (narrow) 4.dp else 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (!narrow) MeloXSymbolIcon(
+                    symbol = MeloXSymbol.AutoMix, modifier = Modifier.size(12.dp),
+                    color = Color.White.copy(alpha = .86f), iconSize = 14.sp,
+                )
+                Label(title)
+            }
+        }
+    }
     val context = LocalContext.current.applicationContext
     val downloads = remember(context) { MeloXDownloadStore.get(context) }
     val identity = remember(state.mediaId) { state.mediaId?.let(PlaybackTrackIdentity::decode) }
@@ -524,38 +561,19 @@ internal fun SceneQualityChip(
     val localQualityLabel = rememberLocalQualityLabel(context, state.mediaId)
     if (localQualityLabel != null) {
         if (classicInk != null) {
-            Text(localQualityLabel, modifier, color = classicInk, fontSize = 12.sp, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Label(localQualityLabel, modifier)
             return
         }
-        Row(
-            modifier = modifier
-                .height(48.dp)
+        Badge(
+            localQualityLabel,
+            Modifier.height(26.dp)
                 .meloXLiquidButton(
                     shape = RoundedCornerShape(7.dp),
                     surfaceColor = Color.White.copy(alpha = 0.10f),
                     lensRadius = 6.dp,
                     refractionHeight = 9.dp,
-                )
-                .padding(horizontal = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            MeloXSymbolIcon(
-                symbol = MeloXSymbol.AutoMix,
-                modifier = Modifier.size(12.dp),
-                color = Color.White.copy(alpha = 0.86f),
-                iconSize = 14.sp,
-            )
-            Text(
-                text = localQualityLabel,
-                color = Color.White.copy(alpha = 0.86f),
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-            )
-        }
+                ),
+        )
         return
     }
     val neteaseSongId = identity
@@ -605,9 +623,7 @@ internal fun SceneQualityChip(
     }
     val displayTitle = fallbackSource?.let { "${it.displayName} · $qualityTitle" } ?: qualityTitle
     if (classicInk != null) {
-        Text(displayTitle, modifier.clickable(onClick = onShowQuality).padding(horizontal = 10.dp, vertical = 6.dp),
-            color = classicInk, fontSize = 12.sp, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Label(displayTitle, modifier.clickable(enabled = enabled, onClick = onShowQuality).padding(horizontal = 10.dp))
         return
     }
     val interaction = remember { MutableInteractionSource() }
@@ -621,48 +637,26 @@ internal fun SceneQualityChip(
         label = "scene-quality-chip-press",
     )
 
-    Box(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .height(48.dp)
-                .meloXLiquidButton(
-                    shape = RoundedCornerShape(7.dp),
-                    surfaceColor = Color.White.copy(alpha = 0.10f),
-                    lensRadius = 6.dp,
-                    refractionHeight = 9.dp,
-                )
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                ) { onShowQuality() }
-                .padding(horizontal = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Box(
-                modifier = Modifier.size(14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                MeloXSymbolIcon(
-                    symbol = MeloXSymbol.AutoMix,
-                    modifier = Modifier.size(12.dp),
-                    color = Color.White.copy(alpha = 0.86f),
-                    iconSize = 14.sp,
-                )
+    Badge(
+        displayTitle,
+        Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
-            Text(
-                text = displayTitle,
-                color = Color.White.copy(alpha = 0.86f),
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                fontWeight = FontWeight.Medium,
+            .height(26.dp)
+            .meloXLiquidButton(
+                shape = RoundedCornerShape(7.dp),
+                surfaceColor = Color.White.copy(alpha = 0.10f),
+                lensRadius = 6.dp,
+                refractionHeight = 9.dp,
             )
-        }
-    }
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+            ) { onShowQuality() },
+    )
 }
 
 /** Reading the index can reopen SQLite after a memory trim. Never do that

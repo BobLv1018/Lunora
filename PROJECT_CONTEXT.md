@@ -1,5 +1,11 @@
 # Lunora 项目地图
 
+## 0.10.48 · 2026-12-31
+
+手机竖屏的四种封面继续由 MeloXClassicNowPlayingScene 管理封面、标题和共享元素。它们共用 MeloXNowPlayingCoreControls，并在封面、歌词、评论与队列之外只挂载一次。原有经典版单独保留波形和控制区。PhoneCoverLayout 的正常高度沿用 MeloXNowPlayingControlsHeight，紧凑高度包括四行控件和间距，系统安全区由场景扣除一次。
+
+进度与歌词面板共用按曲目重建的 MeloXScrubPreviewState。LyricsIdleTimeout 结合长按、弹层、界面焦点和拖动状态判断是否允许隐藏控制栏。SceneProgressControl 先测量两端时钟，再用两侧较宽的一项对称预留音质标签空间。
+
 ## 0.10.47 · 2026-12-31
 
 Android 的标准与独立安装使用同一套样式入口，但版本、签名和应用数据分别管理。构建明确传入 lunoraPackage，验证包括目标应用身份和对应界面。手机只有两个旧布局时，先区分旧版与宽屏布局分流。

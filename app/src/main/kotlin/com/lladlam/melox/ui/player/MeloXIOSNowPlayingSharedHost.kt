@@ -1447,6 +1447,8 @@ fun MeloXIOSNowPlayingSharedHost(
                                 fromCard = suppressOriginSharedTransition,
                                 onArtist = { onNavigateSearch(state.artist, MeloXSearchKind.Artists) },
                                 grabber = alternateGrabberDragModifier,
+                                shellTransitioning = transitionInFlightState,
+                                onLyricsInterfaceHiddenChange = { lyricsInterfaceHidden = it },
                                 expansion = expansionProgressProvider,
                                 state = state,
                                 page = page,
