@@ -523,9 +523,13 @@ internal fun MeloXIOSNowPlayingScene(
                         if (showsLyricsControls) MeloXPortraitLyricsFadeBottom else 12.dp,
                         tween(220), label = "portraitLyricsFadeBand",
                     )
+                    val micInset = karaokeLyricsInset(
+                        visible = lyricsVisible && lyricsActive && showsLyricsControls && !pageAnimating,
+                        bottom = MeloXNowPlayingControlsHeight.dp,
+                    )
                     MeloXIOSLyricsPanel(
                         state = state,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().padding(end = micInset),
                         // This is the portrait layer, including the outgoing frame on rotation.
                         allowAutomaticSkyline = false,
                         isInterfaceHidden = !showsLyricsControls,

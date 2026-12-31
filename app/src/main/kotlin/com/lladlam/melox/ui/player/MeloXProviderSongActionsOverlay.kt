@@ -244,6 +244,12 @@ internal fun MeloXProviderSongActionsOverlay(
                                         open()
                                     }
                                 }
+                                LocalOpenKaraoke.current?.let { open ->
+                                    ProviderActionItem("人声分离", "⌁") {
+                                        onDismiss()
+                                        open()
+                                    }
+                                }
                                 LocalClassicExtras.current?.let { extras ->
                                     extras.effects?.let { ProviderActionItem("均衡器", "⚙", onClick = it) }
                                     ProviderActionItem("播放设备", "▣", onClick = extras.output)
@@ -628,7 +634,7 @@ private fun ProviderActionItem(
     if (LocalPlayerMenuTarget.current != null) {
         PlayerMenuRow(title, onClick, enabled) {
             MeloXActionIcon(symbol, Modifier.size(21.dp), foreground.copy(alpha = if (enabled) .92f else .42f),
-                enabled = enabled, iconSize = 19.sp)
+                enabled = enabled, iconSize = 19.sp, contentDescription = title)
         }
         return
     }
@@ -638,6 +644,7 @@ private fun ProviderActionItem(
             MeloXActionIcon(
                 token = symbol,
                 color = foreground.copy(alpha = if (enabled) .82f else .31f),
+                contentDescription = title,
                 enabled = enabled,
                 modifier = Modifier.size(22.dp),
             )

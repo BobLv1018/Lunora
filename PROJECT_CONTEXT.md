@@ -1,5 +1,11 @@
 # Lunora 项目地图
 
+## 0.10.49 · 2026-12-31
+
+`playback/karaoke` 维护卡拉 OK 设置、设备检测与音频处理。每个 Media3 播放器在投放处理器之前持有独立的 `KaraokeAudioProcessor`。启用时关闭压缩音频直通。频谱分析、重叠相加和混音在本地执行。合成公式为伴奏增益乘原音，加上人声与伴奏的增益差乘估算人声。关闭时直接复制 PCM，等增益跳过神经网络。
+
+`node tools/train-vocal-mask.mjs` 使用固定种子的合成频谱重新生成 `VocalWeights.kt`。CPU 和原生 `vocal_npu.c` 共用同一组参数。Android 10 起通过 NNAPI 对单个 ACCELERATOR 做全图算子检查、编译和数值自检。后台线程只处理频谱掩码。播放线程只接受序号一致的结果，缺帧时立即用 CPU 推理。流结束排空有效样本，跳转丢弃旧窗口。原生库由 CMake 的 `lunora_vocal_npu` 目标生成。
+
 ## 0.10.48 · 2026-12-31
 
 手机竖屏的四种封面继续由 MeloXClassicNowPlayingScene 管理封面、标题和共享元素。它们共用 MeloXNowPlayingCoreControls，并在封面、歌词、评论与队列之外只挂载一次。原有经典版单独保留波形和控制区。PhoneCoverLayout 的正常高度沿用 MeloXNowPlayingControlsHeight，紧凑高度包括四行控件和间距，系统安全区由场景扣除一次。

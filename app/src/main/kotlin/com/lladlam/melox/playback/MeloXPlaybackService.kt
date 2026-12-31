@@ -84,6 +84,10 @@ import com.lladlam.melox.core.music.model.MusicSource
 import com.lladlam.melox.core.provider.local.LocalLibraryRevision
 import com.lladlam.melox.core.provider.local.LocalMusicRepository
 import com.lladlam.melox.core.provider.local.LocalTrackRecord
+import com.lladlam.melox.playback.karaoke.Karaoke
+import com.lladlam.melox.playback.karaoke.KaraokeAudioProcessor
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.lladlam.melox.core.remoteconfig.MeloXRemoteConfigPolicy
 import com.lladlam.melox.core.music.provider.MeloXMusicProviders
 import com.lladlam.melox.core.music.provider.PlaylistCapability
@@ -1357,6 +1361,11 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
             .build()
         player = active
         audioOffloadAllowed = false
+        serviceScope.launch {
+            Karaoke.settings.map { it.enabled }.distinctUntilChanged().collect {
+                player?.let(::syncAudioOffloadPolicy)
+            }
+        }
         pcmOutputAttached = MeloXCastAudioTap.needsPcmPipeline()
         val sessionActivityIntent = Intent(this, MainActivity::class.java).apply {
             action = MainActivity.ACTION_OPEN_NOW_PLAYING
@@ -1966,7 +1975,7 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
                         },
                     ),
                 )
-                .setAudioProcessors(arrayOf(MeloXCastAudioProcessor(::primary)))
+                .setAudioProcessors(arrayOf(KaraokeAudioProcessor(::primary), MeloXCastAudioProcessor(::primary)))
                 // Media3's float sink bypasses the custom PCM processor chain.
                 .setEnableFloatOutput(false)
                 .setEnableAudioOutputPlaybackParameters(false)
@@ -2062,6 +2071,7 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
 
     /** 仅在未启用局域网投屏、未启用 USB 独占、未进行 AutoMix 淡入淡出且当前曲目未触发 Offload 兜底时允许硬件音频直通。 */
     private fun shouldAllowAudioOffload(): Boolean {
+        if (Karaoke.settings.value.enabled) return false
         // Keep the PCM clock on HyperOS and while crossfading. Some offloaded
         // routes stall their presentation timestamp even while audio continues.
         if (outputMode != OutputMode.Track || isXiaomiDevice || MeloXPlaybackModePreferences.autoMix(this)) return false

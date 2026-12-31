@@ -287,7 +287,7 @@ private val SettingsSections = listOf(
         SettingsItem(SettingsRoute.General, "配置迁移、语言、主题与启动行为", "⚙", "导入配置 导出配置 配置迁移 备份 恢复 import export backup 语言 language 歌词语言 lyrics language 简体 繁體 English 日本語 한국어 Türkçe 主题 主题色 accent 浅色 深色 跟随系统 默认页面 剪贴板 分屏 split screen 双栏 底部栏 导航栏 迷你播放器 miniplayer 左下 右下 左边 右边 左上 右上"),
         SettingsItem(SettingsRoute.PlayerAppearance, "唱片、背景与动画", "✦", "模糊 色彩 饱和度 封面 自动锁屏 黑胶 唱片 旋转 玻璃 液态 柔光 折射 磨砂 遮罩 深色 浅色 播放器布局 自定义图片 应用图标 快捷方式 系统图标 桌面图标"),
         SettingsItem(SettingsRoute.Content, "地区、歌单信息和发现内容", "▦", "华语 欧美 韩国 日本 播放量 内容"),
-        SettingsItem(SettingsRoute.Playback, "音质、音频输出与自动混音", "♫", "高品质 无损 上一首 页面记忆 心动模式 AutoMix 无缝过渡 单曲循环 交叉淡化 播放 音频输出 耳机 蓝牙 设备信息 降噪 AudioTrack OpenSL ES AAudio Direct"),
+        SettingsItem(SettingsRoute.Playback, "音质、人声分离与自动混音", "♫", "高品质 无损 上一首 页面记忆 心动模式 AutoMix 无缝过渡 单曲循环 交叉淡化 播放 音频输出 耳机 蓝牙 设备信息 降噪 AudioTrack OpenSL ES AAudio Direct 人声分离 伴奏 卡拉 OK K歌 跟唱 NPU"),
         SettingsItem(SettingsRoute.Lan, "附近设备、投放与配对", "◎", "局域网 秒播 妙播 小米 小爱音箱 MiPlay DLNA 投屏 投放 音箱 接力 一起听 PIN 端口 设备 IP 配对"),
         SettingsItem(SettingsRoute.Lyrics, "本曲歌词、逐字、翻译与歌词交互", "❞", "本曲歌词 词源 歌词来源 歌词搜索来源 时间微调 校准 提前 延后 偏移 Apple Music EVA 文字PV 字体 YRC 翻译 罗马音 歌词 非当前歌词模糊 远近模糊 景深 blur"),
         SettingsItem(SettingsRoute.Storage, "空间统计、下载与缓存清理", "▰", "下载 存储 缓存 清理 数据库"),
@@ -2170,6 +2170,8 @@ private fun FloatingLyricsSettings(context: android.content.Context) {
 private fun PlaybackSettings(context: android.content.Context) {
     var quality by remember { mutableStateOf(MusicQualityPreferences.read(context)) }
     var volumeMode by remember { mutableStateOf(MeloXSettingsRuntime.volumeControlMode) }
+    com.lladlam.melox.ui.player.KaraokeSettingsEntry()
+    Spacer(Modifier.height(12.dp))
     AudioOutputSettings()
     Spacer(Modifier.height(18.dp))
     SettingsGlassGroup {

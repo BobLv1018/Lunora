@@ -355,9 +355,13 @@ internal fun MeloXClassicNowPlayingScene(
                     Box(Modifier.fillMaxSize().then(keyboard)
                         .padding(top = panelTop, bottom = if (focus == null) reserved else 0.dp)
                         .clip(RoundedCornerShape(14.dp))) {
+                        val micInset = karaokeLyricsInset(
+                            visible = detailEnabled && displayed == MeloXNowPlayingPage.Lyrics && !hidden && t >= .999f,
+                            bottom = if (focus == null) 0.dp else footerHeight,
+                        )
                         when (displayed) {
                             MeloXNowPlayingPage.Lyrics -> MeloXIOSLyricsPanel(
-                                state, Modifier.fillMaxSize(), allowAutomaticSkyline = false, active = detailEnabled,
+                                state, Modifier.fillMaxSize().padding(end = micInset), allowAutomaticSkyline = false, active = detailEnabled,
                                 edgeFadeTop = 14.dp, edgeFadeBottom = 32.dp,
                                 focusPositionOverride = if (layout == null) .40f else focus,
                                 edgeFadeBottomTerminal = if (focus == null) 0.dp else reserved,

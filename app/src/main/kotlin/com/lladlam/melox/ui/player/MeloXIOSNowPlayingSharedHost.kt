@@ -127,7 +127,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private enum class PhonePlayerPanel { Style, Effects }
+private enum class PhonePlayerPanel { Style, Effects, Karaoke }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -1386,6 +1386,9 @@ fun MeloXIOSNowPlayingSharedHost(
                     // unrelated transition must not relocate the full-size controls.
                     LocalDockMotion provides dockMotion,
                     LocalPlayerMoreAnchor provides moreAnchor,
+                    LocalOpenKaraoke provides if (phonePortrait) ({
+                        phonePanel = PhonePlayerPanel.Karaoke
+                    }) else null,
                     LocalTabletLyricsIdle provides tabletIdle,
                     LocalLyricsIdleBlocked provides (showActions || retainActions || showQuality || panelRequested ||
                         actionsOverlayVisible || state.showOutputPicker || showLandscapeSkyline ||
@@ -1547,6 +1550,9 @@ fun MeloXIOSNowPlayingSharedHost(
             LocalOpenPlayerStyle provides if (phonePortrait && (showActions || retainActions)) ({
                 phonePanel = PhonePlayerPanel.Style
             }) else null,
+            LocalOpenKaraoke provides if (showActions || retainActions) ({
+                phonePanel = PhonePlayerPanel.Karaoke
+            }) else null,
             LocalClassicExtras provides if (!classicShell || !showActions && !retainActions) null else ClassicExtras(
                 output = { showActions = false; state.showOutputPicker = true },
                 comments = if (commentsTrack == null) null else ({ showActions = false; toggleComments() }),
@@ -1584,6 +1590,8 @@ fun MeloXIOSNowPlayingSharedHost(
             if (panelRequested) {
                 if (showActions || retainActions || actionsOverlayVisible) {
                     BackHandler { phonePanel = null }
+                } else if (phonePanel == PhonePlayerPanel.Karaoke) {
+                    KaraokeSheet { phonePanel = null }
                 } else if (phonePanel == PhonePlayerPanel.Effects) {
                     CoverEffectsSheet(onDismiss = { phonePanel = null })
                 } else {

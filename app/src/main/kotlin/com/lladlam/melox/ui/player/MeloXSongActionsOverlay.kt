@@ -330,6 +330,12 @@ fun MeloXSongActionsOverlay(
                                             open()
                                         }
                                     },
+                                    LocalOpenKaraoke.current?.let { open ->
+                                        MeloXMoreAction("人声分离", MeloXSymbol.Microphone) {
+                                            onDismiss()
+                                            open()
+                                        }
+                                    },
                                     extras?.effects?.let { open -> MeloXMoreAction("均衡器", MeloXSymbol.RadioWaves) { open() } },
                                     extras?.let { MeloXMoreAction("播放设备", MeloXSymbol.Devices) { it.output() } },
                                     extras?.comments?.let { open -> MeloXMoreAction("评论", MeloXSymbol.Comment) { open() } },

@@ -24,6 +24,7 @@ class MeloXApplication : Application() {
         com.lladlam.melox.ui.player.SongLyricChoices.initialize(this)
         MusicQualityRuntime.selected = MusicQualityPreferences.read(this)
         com.lladlam.melox.playback.MeloXPlaybackModePreferences.initialize(this)
+        com.lladlam.melox.playback.karaoke.Karaoke.initialize(this)
         MeloXHttpClient.initialize(this)
         // ★ 网易云设备档案：全 App 唯一、持久、自洽的客户端指纹。
         //   修复前各网络客户端各自 randomHex(26) 生成 deviceId，每次启动全部重随机

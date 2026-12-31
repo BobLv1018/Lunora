@@ -79,6 +79,8 @@ if(ANDROID)
     target_compile_features(melox_output PRIVATE cxx_std_17)
     target_link_libraries(melox_output oboe::oboe log)
     add_library(melox_usb_audio SHARED usb_audio.cpp)
+    add_library(lunora_vocal_npu SHARED vocal_npu.c)
+    target_link_libraries(lunora_vocal_npu PRIVATE dl)
     target_link_libraries(melox_ja_g2p log)
     # Keep the library name stable so Kotlin's System.loadLibrary matches.
     set_target_properties(melox_ja_g2p PROPERTIES OUTPUT_NAME "melox_ja_g2p")
