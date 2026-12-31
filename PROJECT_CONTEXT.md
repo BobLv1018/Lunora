@@ -2,6 +2,8 @@
 
 ## 0.10.47 · 2026-12-31
 
+Android 的标准与独立安装使用同一套样式入口，但版本、签名和应用数据分别管理。构建明确传入 lunoraPackage，验证包括目标应用身份和对应界面。手机只有两个旧布局时，先区分旧版与宽屏布局分流。
+
 MeloXPlayerShell.coverLayouts 为四款封面布局的共同来源。外观设置和 PhonePlayerStyleSheet 复用 PhoneCoverChoices，selectPhonePlayerShell 在写入样式前把封面布局的上次页面切回 Artwork。全屏宿主在更多菜单退出后显示选择面板，避免同时挂载两个菜单。布局切换保留现有播放会话与共享封面目标。
 
 AlbumCover 通过 PhoneCoverLayout 在安全区内安排顶部按钮、大封面、下方歌曲信息与播控。专辑页面和播放器共用 rememberAlbumColors 及 AlbumPreview。播放器只读取封面取色缓存，不为切换样式查询曲库。
