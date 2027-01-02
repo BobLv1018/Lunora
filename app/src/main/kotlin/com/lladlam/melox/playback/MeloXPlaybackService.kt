@@ -55,6 +55,7 @@ import com.lladlam.melox.MainActivity
 import com.lladlam.melox.MeloXAppVisibility
 import com.lladlam.melox.core.account.NeteaseSessionStore
 import com.lladlam.melox.lan.MeloXCastAudioProcessor
+import com.lladlam.melox.lan.AudioRelayHost
 import com.lladlam.melox.lan.MeloXCastAudioTap
 import com.lladlam.melox.lan.MeloXLanCastFormat
 import com.lladlam.melox.lan.MeloXLanCastHandshake
@@ -3818,6 +3819,7 @@ class MeloXPlaybackService : MediaSessionService(), MeloXLanHost {
         MeloXSettingsPreferences.unregisterChangeListener(this, notificationPreferenceListener)
         MeloXPlaybackModePreferences.preferences(this).unregisterOnSharedPreferenceChangeListener(mixPreferenceListener)
         MeloXCastAudioTap.setStateChangeListener(null)
+        AudioRelayHost.stop()
         if (screenStateReceiverRegistered) {
             runCatching { unregisterReceiver(screenStateReceiver) }
             screenStateReceiverRegistered = false

@@ -33,6 +33,8 @@ internal object MeloXCastAudioTap {
     @Volatile var inputEncoding: Int = C.ENCODING_PCM_16BIT
     @Volatile var inputChannels: Int = 2
     @Volatile private var listener: ((ByteArray) -> Unit)? = null
+    @Volatile private var relayActive = false
+    @Volatile private var unsupportedRelayFormat: AudioProcessor.AudioFormat? = null
     @Volatile private var formatListener: ((MeloXLanCastFormat) -> Unit)? = null
     @Volatile private var stateChangeListener: (() -> Unit)? = null
     @Volatile var muteLocalOutput: Boolean = false
@@ -56,9 +58,17 @@ internal object MeloXCastAudioTap {
         }
     }
 
-    fun isActive(): Boolean = listener != null
+    // AudioRelay mirrors the stream without replacing the LAN/USB sink or owning local mute.
+    fun setAudioRelayActive(active: Boolean) {
+        if (relayActive == active) return
+        unsupportedRelayFormat = null
+        relayActive = active
+        stateChangeListener?.invoke()
+    }
 
-    /** 当且仅当 LAN 投屏或 USB 独占输出激活时，才需要介入 PCM 处理管线。 */
+    fun isActive(): Boolean = listener != null || relayActive
+
+    /** Discovery and pending connection requests alone must not disable audio offload. */
     fun needsPcmPipeline(): Boolean = isActive() || muteLocalOutput
 
     fun setStateChangeListener(listener: (() -> Unit)?) {
@@ -81,6 +91,27 @@ internal object MeloXCastAudioTap {
 
     internal fun offer(bytes: ByteArray) {
         listener?.invoke(bytes)
+    }
+
+    @UnstableApi
+    internal fun offer(bytes: ByteArray, stream: AudioProcessor.AudioFormat) {
+        offer(bytes)
+        if (!relayActive) return
+        // onConfigure may announce the next format before the current buffer has drained.
+        // Only the applied Media3 input format describes the bytes being sent here.
+        if (stream.encoding != C.ENCODING_PCM_16BIT || stream.channelCount !in 1..2 || stream.sampleRate <= 0) {
+            if (unsupportedRelayFormat != stream) {
+                unsupportedRelayFormat = stream
+                AudioRelayHost.onUnsupportedFormat()
+            }
+            return
+        }
+        if (unsupportedRelayFormat != null) unsupportedRelayFormat = null
+        AudioRelayHost.onPcm(bytes, stream.sampleRate, stream.channelCount)
+    }
+
+    internal fun flushRelay() {
+        if (relayActive) AudioRelayHost.onFlush()
     }
 
     /** USB exclusive output may own the mute; only release it when no USB session is active. */
@@ -114,11 +145,15 @@ internal class MeloXCastAudioProcessor(private val isPrimary: () -> Boolean = { 
                 ),
             )
         }
-        // 未启用局域网投屏或 USB 独占输出时完全旁路，避免每帧 PCM 拷贝并释放硬件 Audio Offload 能力。
+        // 未启用任何 PCM 输出时完全旁路，避免每帧 PCM 拷贝并释放硬件 Audio Offload 能力。
         if (!tapAudio || !MeloXCastAudioTap.needsPcmPipeline()) {
             return AudioProcessor.AudioFormat.NOT_SET
         }
         return inputAudioFormat
+    }
+
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        if (isPrimary()) MeloXCastAudioTap.flushRelay()
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -128,7 +163,7 @@ internal class MeloXCastAudioProcessor(private val isPrimary: () -> Boolean = { 
         if (isPrimary() && MeloXCastAudioTap.isActive()) {
             val data = ByteArray(remaining)
             inputBuffer.get(data)
-            MeloXCastAudioTap.offer(data)
+            MeloXCastAudioTap.offer(data, inputAudioFormat)
             if (MeloXCastAudioTap.muteLocalOutput) mute(output) else output.put(data)
         } else {
             if (MeloXCastAudioTap.muteLocalOutput) {

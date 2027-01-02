@@ -1,5 +1,9 @@
 # Lunora 项目地图
 
+## AudioRelay 发送端
+
+`lan/AudioRelayHost.kt` 管理 Android Wi-Fi / 以太网绑定与一次性会话。`AudioRelayServer` 在所选私网 IPv4 上监听 TCP 59100，向子网 UDP 59200 公告，向已连接的对端 UDP 59100 发送 StreamData。`AudioRelayWire` 负责有界的 protobuf 报文读写。`AudioRelayPcm` 消费主播放器已解码的 PCM，按 5 ms 生成 48 kHz、16 位立体声音频包。只有用户批准的会话会接入 `MeloXCastAudioTap`，重连须重新确认。服务销毁、权限失效或网络改变时结束共享。不要把此入口接到麦克风或全系统录音。
+
 ## 0.10.49 · 2026-12-31
 
 `playback/karaoke` 维护卡拉 OK 设置、设备检测与音频处理。每个 Media3 播放器在投放处理器之前持有独立的 `KaraokeAudioProcessor`。启用时关闭压缩音频直通。频谱分析、重叠相加和混音在本地执行。合成公式为伴奏增益乘原音，加上人声与伴奏的增益差乘估算人声。关闭时直接复制 PCM，等增益跳过神经网络。

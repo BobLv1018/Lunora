@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import com.lladlam.melox.miplay.MiPlaySession
 import kotlin.math.roundToInt
 import com.lladlam.melox.usb.MeloXUsbAudioSession
 import androidx.compose.runtime.DisposableEffect
+import com.lladlam.melox.lan.AudioRelayHost
 import com.lladlam.melox.lan.MeloXLanConnectResult
 import com.lladlam.melox.lan.MeloXLanDevice
 import com.lladlam.melox.lan.MeloXLanOutputMode
@@ -360,6 +362,7 @@ internal fun MeloXLanOutputPanel(
                 }
             }
             UsbAudioOutputRows(onDismiss)
+            AudioRelayOutputRows(permissionGranted)
             if (permissionGranted) {
                 Text("附近的 Lunora · 可多选", color = Color.White, fontSize = 14.sp,
                     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
@@ -499,6 +502,45 @@ internal fun MeloXLanOutputPanel(
             LanOutputAction(stringResource(R.string.lan_connect), !MeloXLanSession.busy && pin.length == 4, Modifier.weight(1f)) { pinTarget?.let { connect(it, pin) } }
         }
         error?.let { Text(it, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+    }
+}
+
+@Composable
+private fun AudioRelayOutputRows(permissionGranted: Boolean) {
+    val context = LocalContext.current
+    val relay = AudioRelayHost.state.collectAsState().value
+    val request = relay.pending
+    val detail = Color.White.copy(alpha = .80f)
+    Column(
+        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("AudioRelay · 共享本机音乐", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Text(
+            when {
+                !permissionGranted -> "请先允许访问局域网设备。"
+                relay.peer.isNotBlank() && relay.streaming -> "正在向 ${relay.peer} 发送音频"
+                relay.peer.isNotBlank() -> "${relay.peer} 已连接，等待本机播放"
+                relay.enabled && relay.address.isBlank() -> "正在启动共享…"
+                relay.enabled -> "在接收端 AudioRelay 0.26.1 的 Player 中选择 Lunora，或输入 ${relay.address}。请在这里确认连接。"
+                else -> "在另一台设备的 AudioRelay 0.26.1 → Player 中连接本机，需在这里手动允许。"
+            },
+            color = detail, fontSize = 12.sp, lineHeight = 17.sp,
+        )
+        Text("音频以明文传输，请仅在可信局域网内开启。", color = detail, fontSize = 12.sp, lineHeight = 17.sp)
+        if (relay.error.isNotBlank()) Text(relay.error, color = Color(0xFFFFB4AB), fontSize = 12.sp, lineHeight = 17.sp)
+        if (relay.enabled && request.isNotBlank()) {
+            Text("$request 请求收听本机音乐，请在 30 秒内确认。", color = Color.White, fontSize = 14.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LanOutputAction("拒绝", true, Modifier.weight(1f), Color.White) { AudioRelayHost.reject(relay) }
+                LanOutputAction("允许", permissionGranted, Modifier.weight(1f), Color.White) { AudioRelayHost.approve(relay) }
+            }
+        }
+        if (relay.enabled) {
+            LanOutputAction("停止共享", true, Modifier.fillMaxWidth(), Color.White) { AudioRelayHost.stop() }
+        } else if (permissionGranted) {
+            LanOutputAction("开启共享", true, Modifier.fillMaxWidth(), Color.White) { AudioRelayHost.start(context.applicationContext) }
+        }
     }
 }
 
