@@ -1713,6 +1713,51 @@ class Checks {
     }
     @Test @Config(qualifiers="zh-rCN-w1024dp-h680dp-land-mdpi")
     fun tablet()=render("tablet") { music() }
+
+    @Test @Config(qualifiers="zh-rCN-w840dp-h365dp-land-mdpi")
+    fun phoneWideLyrics() = checkWideDeck("phoneWideLyrics")
+
+    @Test @Config(qualifiers="zh-rCN-w640dp-h320dp-land-night-mdpi")
+    fun phoneWideShort() = checkWideDeck("phoneWideShort")
+
+    private fun checkWideDeck(name: String) {
+        val selected = mutableStateOf(MeloXNowPlayingPage.Lyrics)
+        render(name, after = { a ->
+            fun bounds(tag: String) = requireNotNull(findTag(a, tag)) { "Missing $tag" }.boundsInRoot
+            fun checkDetails() {
+                val cover = bounds("wide-cover")
+                val controls = bounds("wide-transport")
+                val content = bounds("wide-content")
+                val selector = bounds("wide-selector")
+                assertTrue("Seek and playback must both fit: $controls", controls.height >= 121f)
+                assertTrue("Cover blocked the progress bar", cover.bottom <= controls.top + 1f)
+                assertTrue("Transport crossed the lyric column", controls.right <= content.left + 1f)
+                assertTrue("Footer blocked the content", content.bottom <= selector.top + 1f)
+                assertTrue(selector.bottom <= a.window.decorView.height && content.height > 96f)
+            }
+            checkDetails()
+            selected.value = MeloXNowPlayingPage.Queue
+            capture(a.window.decorView, "${name}Queue")
+            checkDetails()
+            selected.value = MeloXNowPlayingPage.Artwork
+            waitUntil(a) { findTag(a, "wide-content") == null }
+            capture(a.window.decorView, "${name}Artwork")
+            val art = bounds("wide-cover")
+            val transport = bounds("wide-transport")
+            assertTrue("Artwork overlaps controls: $art, $transport", art.right <= transport.left)
+            assertTrue(bounds("wide-transport").bottom <= bounds("wide-selector").top + 1f)
+            selected.value = MeloXNowPlayingPage.Lyrics
+            waitUntil(a) { findTag(a, "wide-content") != null }
+            capture(a.window.decorView, "${name}Restored")
+            checkDetails()
+        }) {
+            val app = LocalContext.current.applicationContext
+            val art = remember(app) { localSleeve(app) }
+            val s = player(listOf(sample.copy(artworkUri = art)))
+            LunoraPlayerFrame { MeloXClassicNowPlayingScene(s, selected.value, { selected.value = it }, {}, {}, {}) }
+        }
+    }
+
     @Test @Config(qualifiers="zh-rCN-w840dp-h365dp-land-night-mdpi")
     fun classic()=render("classic", after = { a ->
         val all = roots(a.window.decorView).flatMap { nodes(it.semanticsOwner.unmergedRootSemanticsNode) }

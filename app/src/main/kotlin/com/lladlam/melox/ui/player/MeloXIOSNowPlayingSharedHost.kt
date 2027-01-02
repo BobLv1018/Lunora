@@ -196,14 +196,16 @@ fun MeloXIOSNowPlayingSharedHost(
     // Phone layouts reuse the classic detail panels and one shared artwork target.
     // Keep tablet controls and idle lyrics in the existing wide player.
     val tabletRail = LocalLunoraViewport.current?.tabletRail == true
-    val classicShell = shell.usesClassicScene(window.deviceProfile, tabletRail)
+    val phoneLandscape = window.isLandscape && window.deviceProfile == MeloXDeviceProfile.Phone && !tabletRail
+    var showLandscapeSkyline by remember { mutableStateOf(false) }
+    val classicShell = if (phoneLandscape) !showLandscapeSkyline else shell.usesClassicScene(window.deviceProfile, tabletRail)
     val phonePortrait = window.deviceProfile == MeloXDeviceProfile.Phone && !tabletRail && !window.isLandscape
     // Cancel the picker when leaving the phone layout. A track change needn't close it.
     var phonePanel by remember(phonePortrait) { mutableStateOf<PhonePlayerPanel?>(null) }
     val panelRequested = phonePanel != null
     val pagePreference = when {
-        classicShell && shell.isCoverLayout -> "playback_last_cover_page"
-        classicShell -> "playback_last_classic_page"
+        shell.isCoverLayout && (classicShell || phoneLandscape) -> "playback_last_cover_page"
+        shell == com.lladlam.melox.ui.settings.MeloXPlayerShell.Classic -> "playback_last_classic_page"
         widePage -> "playback_last_wide_page"
         else -> "playback_last_page"
     }
@@ -260,7 +262,6 @@ fun MeloXIOSNowPlayingSharedHost(
         }
     }
     var actionsOverlayVisible by remember { mutableStateOf(false) }
-    var showLandscapeSkyline by remember { mutableStateOf(false) }
     var lyricsInterfaceHidden by remember { mutableStateOf(false) }
     val isLandscape = window.isLandscape
     val tabletStage = isLandscape && LocalLunoraViewport.current?.tabletRail == true
@@ -355,7 +356,7 @@ fun MeloXIOSNowPlayingSharedHost(
     val openLandscapeSkyline: () -> Unit = {
         showActions = false
         showQuality = false
-        if (page == MeloXNowPlayingPage.Queue) {
+        if (page == MeloXNowPlayingPage.Queue || (phoneLandscape && page != MeloXNowPlayingPage.Lyrics)) {
             transitionSourcePage = page
             page = MeloXNowPlayingPage.Lyrics
             if (rememberPlayerPage) {
@@ -1572,12 +1573,10 @@ fun MeloXIOSNowPlayingSharedHost(
                 onNavigateSearch = onNavigateSearch,
                 onLocalMetadataChanged = onLocalMetadataChanged,
                 onEditMetadata = onEditMetadata,
-                // ★ 只有**平板双栏**才把「天际歌词」挂进 ⋯ 更多：手机横屏的天际入口仍是右列
-                //   曲名栏上那枚字形按钮（`LandscapeSongHeader`），竖屏则从来进不去天际。
-                //   ⚠ 这里**不看** `MeloXSettingsRuntime.skylineEnabled`：那个开关的语义是
-                //   「横屏**自动**启用」（进歌词页就自动进天际），手动点菜单位置属于显式意图，
-                //   关掉自动时更应该给一条手动通道，否则平板双栏就彻底没有天际入口了。
-                onShowSkyline = if (!classicShell && twoPane) openLandscapeSkyline else null,
+                // The compact header keeps its original skyline command in the overflow menu.
+                onShowSkyline = if ((!classicShell && twoPane) ||
+                    (phoneLandscape && !showLandscapeSkyline && MeloXSettingsRuntime.skylineEnabled)
+                ) openLandscapeSkyline else null,
             )
             MeloXQualitySelectionOverlay(
                 state = state,

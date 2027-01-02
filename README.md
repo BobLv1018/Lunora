@@ -22,8 +22,8 @@ Lunora 是一款面向手机、平板、电视和 Android 手表的音乐播放�
 
 | 版本 | Android 包名 | 适用情况 |
 | --- | --- | --- |
-| [标准版 0.10.34](https://github.com/BobLv1018/Lunora-Android/releases/tag/v0.10.34) | `com.luna.music` | 首次安装优先选择。此发行包面向 ARM 和 ARM64 设备 |
-| [独立版 0.10.35](https://github.com/BobLv1018/Lunora-Android/releases/tag/kugou-v0.10.35) | `com.kugou.android` | 适合已使用同签名独立版的设备。与酷狗音乐存在包名冲突 |
+| [标准版 0.10.65](https://github.com/BobLv1018/Lunora-Android/releases/tag/v0.10.65) | `com.luna.music` | 首次安装优先选择。此发行包面向 ARM 和 ARM64 设备 |
+| [独立版 0.10.65](https://github.com/BobLv1018/Lunora-Android/releases/tag/kugou-v0.10.65) | `com.kugou.android` | 适合已使用同签名独立版的设备。与酷狗音乐存在包名冲突 |
 
 Lunora 与酷狗音乐没有官方关联。两个包名分别保存数据。升级前请核对包名、签名和版本号。如果系统提示签名冲突，请保留原应用和数据，查找签名一致的更新包。
 

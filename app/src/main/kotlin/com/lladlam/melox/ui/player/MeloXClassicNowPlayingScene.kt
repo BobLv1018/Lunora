@@ -117,6 +117,12 @@ internal fun MeloXClassicNowPlayingScene(
     onLyricsInterfaceHiddenChange: (Boolean) -> Unit = {},
 ) {
     val window = rememberMeloXWindowInfo()
+    if (window.isLandscape && window.deviceProfile == com.lladlam.melox.ui.layout.MeloXDeviceProfile.Phone &&
+        com.lladlam.melox.ui.layout.LocalLunoraViewport.current?.tabletRail != true) {
+        PhoneLandscapePlayer(state, page, onPageChanged, onDismiss, onShowActions, onShowQuality,
+            expansion, sharedCover, fromCard, grabber, shellTransitioning)
+        return
+    }
     val enabled = LocalMeloXPlayerControlsEnabled.current
     val details = page != MeloXNowPlayingPage.Artwork
     val shell = MeloXSettingsRuntime.playerShell
@@ -662,7 +668,7 @@ private fun ClassicOptions(kind: ClassicSheet, state: MeloXPlaybackUiState, dism
 }
 
 @Composable
-private fun rememberCoverWash(url: String?): Color {
+internal fun rememberCoverWash(url: String?): Color {
     val context = LocalContext.current.applicationContext
     val palette by produceState(ArtworkDynamicPaletteProvider.peek(url), url) {
         value = ArtworkDynamicPaletteProvider.paletteFor(context, url)

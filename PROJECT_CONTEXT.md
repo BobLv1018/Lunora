@@ -1,5 +1,9 @@
 # Lunora 项目地图
 
+## 手机横屏播放器
+
+`MeloXIOSNowPlayingSharedHost` 保留页面和播放会话，横屏手机经 `MeloXClassicNowPlayingScene` 进入 `PhoneLandscapePlayer`，天际歌词仍交给原有场景。屏幕安全区内用 `playerColumns` 分栏，`landscapeDeck` 按可用高度、字体缩放及音量偏好分配空间。一个 RecordArtwork 和一组原生播控在封面与内容之间连续变位，进度条和歌词共用拖动预览值。平板导航、电视、手表和手机竖屏保留原路径。
+
 ## AudioRelay 发送端
 
 `lan/AudioRelayHost.kt` 管理 Android Wi-Fi / 以太网绑定与一次性会话。`AudioRelayServer` 在所选私网 IPv4 上监听 TCP 59100，向子网 UDP 59200 公告，向已连接的对端 UDP 59100 发送 StreamData。`AudioRelayWire` 负责有界的 protobuf 报文读写。`AudioRelayPcm` 消费主播放器已解码的 PCM，按 5 ms 生成 48 kHz、16 位立体声音频包。只有用户批准的会话会接入 `MeloXCastAudioTap`，重连须重新确认。服务销毁、权限失效或网络改变时结束共享。不要把此入口接到麦克风或全系统录音。
