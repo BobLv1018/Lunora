@@ -1,5 +1,9 @@
 # 开发进度
 
+## Android 发行流程 · 2027-01-02
+
+已核对 Lunora-Android 的标准版与独立版标签、附件命名及更新清单，交付约定已写入 AGENTS.md 和[发布检查](docs/发布检查.md)。本次仅更新流程，未发布新版本。
+
 ## 0.10.60 · AudioRelay 局域网共享
 
 - 兼容目标为 Android AudioRelay 0.26.1 的 Player 模式。共享入口位于播放器的设备输出面板，审批后接入 Media3 的主播放器 PCM，保留已有局域网及 USB 监听。
